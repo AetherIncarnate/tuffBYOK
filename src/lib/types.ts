@@ -112,6 +112,7 @@ export interface CustomEndpoint {
   name: string;
   baseUrl: string;
   apiKey: string;
+  secondaryApiKey?: string;
   headers?: string; // JSON string of extra headers
   useProxy: boolean;
 }
@@ -129,6 +130,10 @@ export interface ResolvedProvider {
   kind: ProviderKind;
   baseUrl: string;
   apiKey: string;
+  /** second configured key — used automatically when the primary fails */
+  fallbackApiKey?: string;
+  /** 0 = primary key active, 1 = backup key active */
+  apiKeyIndex?: 0 | 1;
   useProxy: boolean;
   extraHeaders?: Record<string, string>;
   isRouter: boolean;

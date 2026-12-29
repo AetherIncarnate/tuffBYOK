@@ -62,7 +62,18 @@ function buildWireMessages(req: ChatCompletionRequest): any[] {
   return messages;
 }
 
-/** Image-generation branch: OpenAI /images/generations, routers via chat media. */
+/** Providers whose OpenAI-compatible API exposes a standard
+ *  POST /images/generations endpoint (same request/response shape). */
+const IMAGE_ENDPOINT_PROVIDERS = new Set([
+  "openai",
+  "together",
+  "fireworks",
+  "deepinfra",
+  "nebius",
+  "aimlapi",
+]);
+
+/** Image-generation branch: /images/generations where supported, routers via chat media. */
 async function* streamImageGeneration(
   req: ChatCompletionRequest,
 ): AsyncGenerator<StreamChunk> {
@@ -77,7 +88,7 @@ async function* streamImageGeneration(
   };
   const base = provider.baseUrl.replace(/\/$/, "");
 
-  if (provider.id === "openai") {
+  if (IMAGE_ENDPOINT_PROVIDERS.has(provider.id)) {
     const res = await fetchVia(`${base}/images/generations`, {
       method: "POST",
       headers,

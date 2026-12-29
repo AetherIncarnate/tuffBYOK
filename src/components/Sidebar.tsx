@@ -242,11 +242,12 @@ function ShortcutsModal({ onClose }: { onClose: () => void }) {
 function SidebarFooter() {
   const threads = useStore((s) => s.threads);
   const apiKeys = useStore((s) => s.apiKeys);
+  const secondaryApiKeys = useStore((s) => s.secondaryApiKeys);
   const customEndpoints = useStore((s) => s.customEndpoints);
   const setSettingsOpen = useStore((s) => s.setSettingsOpen);
   const [showShortcuts, setShowShortcuts] = useState(false);
 
-  const connected = PROVIDERS.filter((p) => hasKeyFor(p.id, { apiKeys, customEndpoints }));
+  const connected = PROVIDERS.filter((p) => hasKeyFor(p.id, { apiKeys, secondaryApiKeys, customEndpoints }));
   const [storageLabel, setStorageLabel] = useState("IndexedDB · local");
   const totalSpendUsd = useStore((s) => s.totalSpendUsd);
   const totalCompletionTokens = useStore((s) => s.totalCompletionTokens);

@@ -123,6 +123,14 @@ export const PROVIDER_LOGO_DOMAINS: Record<string, string> = {
   groq: "groq.com",
   mistral: "mistral.ai",
   ollama: "ollama.com",
+  together: "together.ai",
+  fireworks: "fireworks.ai",
+  deepinfra: "deepinfra.com",
+  nebius: "nebius.com",
+  chutes: "chutes.ai",
+  aimlapi: "aimlapi.com",
+  novita: "novita.ai",
+  replicate: "replicate.com",
 };
 
 export function providerLogoDomain(providerId: string | undefined | null): string | undefined {

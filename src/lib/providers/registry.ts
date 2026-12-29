@@ -1,6 +1,7 @@
 import type { CustomEndpoint, ModelInfo, ProviderKind, ResolvedProvider } from "../types";
 import { inferCapabilities } from "../models/detect";
 import { isLoopbackUrl } from "./visibility";
+import { pickProviderKeys } from "./keys";
 import type { ProviderAdapter } from "./ProviderAdapter";
 import { openAICompatAdapter } from "./openaiCompat";
 import { anthropicAdapter } from "./anthropic";
@@ -416,6 +417,128 @@ export const PROVIDERS: ProviderDef[] = [
     blurb: "Local models on your machine. Run `ollama serve` — note browsers may need OLLAMA_ORIGINS set.",
     defaultModels: [m("llama3.1"), m("qwen2.5"), m("deepseek-r1")],
   },
+  {
+    id: "together",
+    name: "Together AI",
+    kind: "openai",
+    baseUrl: "https://api.together.xyz/v1",
+    requiresKey: true,
+    isRouter: true,
+    docsUrl: "https://docs.together.ai/docs/openai-api-compatibility",
+    keyHelpUrl: "https://api.together.ai/settings/api-keys",
+    blurb: "Free signup credits. OpenAI-compatible chat plus image models (the FLUX family) on the same key.",
+    defaultModels: [
+      m("meta-llama/Llama-3.3-70B-Instruct-Turbo"),
+      m("deepseek-ai/DeepSeek-V3"),
+      m("Qwen/Qwen2.5-72B-Instruct-Turbo"),
+      m("mistralai/Mistral-Small-24B-Instruct-2501"),
+    ],
+  },
+  {
+    id: "fireworks",
+    name: "Fireworks AI",
+    kind: "openai",
+    baseUrl: "https://api.fireworks.ai/inference/v1",
+    requiresKey: true,
+    isRouter: true,
+    docsUrl: "https://docs.fireworks.ai/",
+    keyHelpUrl: "https://app.fireworks.ai/settings/users/api-keys",
+    blurb: "Free signup credits. Fast serverless inference for open text and image models.",
+    defaultModels: [
+      m("accounts/fireworks/models/llama-v3p3-70b-instruct"),
+      m("accounts/fireworks/models/deepseek-v3p0324"),
+      m("accounts/fireworks/models/qwen3-30b-a3b"),
+    ],
+  },
+  {
+    id: "deepinfra",
+    name: "DeepInfra",
+    kind: "openai",
+    baseUrl: "https://api.deepinfra.com/v1/openai",
+    requiresKey: true,
+    isRouter: true,
+    docsUrl: "https://deepinfra.com/docs",
+    keyHelpUrl: "https://deepinfra.com/dash/api_keys",
+    blurb: "Pay-per-use with free starting credits. Text, image (FLUX) and audio (Whisper/TTS) models behind one OpenAI-compatible API.",
+    defaultModels: [
+      m("meta-llama/Llama-3.3-70B-Instruct-Turbo"),
+      m("deepseek-ai/DeepSeek-V3"),
+      m("Qwen/Qwen2.5-72B-Instruct-Turbo"),
+    ],
+  },
+  {
+    id: "nebius",
+    name: "Nebius AI Studio",
+    kind: "openai",
+    baseUrl: "https://api.nebius.ai/v1",
+    requiresKey: true,
+    isRouter: true,
+    docsUrl: "https://docs.nebius.ai/studio",
+    keyHelpUrl: "https://console.nebius.ai/keys",
+    blurb: "Free credits for new accounts. OpenAI-compatible text and image generation models.",
+    defaultModels: [
+      m("meta-llama/Meta-Llama-3.1-70B-Instruct"),
+      m("deepseek-ai/DeepSeek-V3"),
+      m("Qwen/Qwen2.5-72B-Instruct"),
+    ],
+  },
+  {
+    id: "chutes",
+    name: "Chutes",
+    kind: "openai",
+    baseUrl: "https://api.chutes.ai/v1",
+    requiresKey: true,
+    isRouter: true,
+    docsUrl: "https://chutes.ai/docs",
+    keyHelpUrl: "https://chutes.ai/app/api-keys",
+    blurb: "Community-hosted inference with many free models, including image and video generation models.",
+    defaultModels: [
+      m("deepseek-ai/DeepSeek-V3"),
+      m("meta-llama/Llama-3.3-70B-Instruct-Turbo"),
+    ],
+  },
+  {
+    id: "aimlapi",
+    name: "AI/ML API",
+    kind: "openai",
+    baseUrl: "https://api.aimlapi.com/v1",
+    requiresKey: true,
+    isRouter: true,
+    docsUrl: "https://docs.aimlapi.com/",
+    keyHelpUrl: "https://aimlapi.com/app/keys",
+    blurb: "One aggregator key for 200+ text, image, video and music models. Free credits on signup.",
+    defaultModels: [m("gpt-4o-mini"), m("meta-llama/Llama-3.3-70B-Instruct-Turbo")],
+  },
+  {
+    id: "novita",
+    name: "Novita AI",
+    kind: "openai",
+    baseUrl: "https://api.novita.ai/openai/v1",
+    requiresKey: true,
+    isRouter: true,
+    docsUrl: "https://novita.ai/docs",
+    keyHelpUrl: "https://novita.ai/settings/key-management",
+    blurb: "Free signup credits. 200+ text and image models via an OpenAI-compatible API.",
+    defaultModels: [
+      m("meta-llama/llama-3.3-70b-instruct"),
+      m("deepseek-ai/DeepSeek-V3"),
+    ],
+  },
+  {
+    id: "replicate",
+    name: "Replicate",
+    kind: "openai",
+    baseUrl: "https://api.replicate.com/v1",
+    requiresKey: true,
+    isRouter: true,
+    docsUrl: "https://replicate.com/docs/reference/http",
+    keyHelpUrl: "https://replicate.com/account/api-tokens",
+    blurb: "OpenAI-compatible chat plus a huge media catalog (FLUX, video and audio models — many free or cheap community models).",
+    defaultModels: [
+      m("meta/meta-llama-3.1-70b-instruct"),
+      m("deepseek-ai/deepseek-v3"),
+    ],
+  },
 ];
 
 export function getProviderDef(id: string): ProviderDef | undefined {
@@ -467,6 +590,7 @@ export function modelsForProvider(
 
 export interface SettingsSlice {
   apiKeys: Record<string, string>;
+  secondaryApiKeys: Record<string, string>;
   customEndpoints: CustomEndpoint[];
   proxyByProvider: Record<string, boolean>;
 }
@@ -493,12 +617,15 @@ export function resolveProvider(
         /* invalid JSON headers are ignored; UI validates on save */
       }
     }
+    const pickedCustom = pickProviderKeys(providerId, ep.apiKey, ep.secondaryApiKey);
     return {
       id: providerId,
       name: ep.name || "Custom router",
       kind: "custom",
       baseUrl: ep.baseUrl,
-      apiKey: ep.apiKey,
+      apiKey: pickedCustom.apiKey,
+      fallbackApiKey: pickedCustom.fallbackApiKey,
+      apiKeyIndex: pickedCustom.apiKeyIndex,
       useProxy: ep.useProxy,
       extraHeaders,
       isRouter: true,
@@ -514,13 +641,23 @@ export function resolveProvider(
     extraHeaders["X-Title"] = "TuffBYOK";
   }
   let baseUrl = def.baseUrl;
-  let apiKey = settings.apiKeys[def.id] ?? "";
+  const picked = pickProviderKeys(
+    def.id,
+    settings.apiKeys[def.id] ?? "",
+    settings.secondaryApiKeys[def.id] ?? "",
+  );
+  let apiKey = picked.apiKey;
+  let fallbackApiKey = picked.fallbackApiKey;
   if (def.id === "cloudflare") {
     // Key format: ACCOUNT_ID:API_TOKEN (the account id belongs in the URL).
     const sep = apiKey.indexOf(":");
     if (sep > 0) {
       baseUrl = baseUrl.replace("{account_id}", apiKey.slice(0, sep).trim());
       apiKey = apiKey.slice(sep + 1).trim();
+    }
+    if (fallbackApiKey) {
+      const fsep = fallbackApiKey.indexOf(":");
+      if (fsep > 0) fallbackApiKey = fallbackApiKey.slice(fsep + 1).trim();
     }
   }
   return {
@@ -529,6 +666,8 @@ export function resolveProvider(
     kind: def.kind,
     baseUrl,
     apiKey,
+    fallbackApiKey,
+    apiKeyIndex: picked.apiKeyIndex,
     useProxy: !!settings.proxyByProvider[def.id],
     extraHeaders,
     isRouter: !!def.isRouter,

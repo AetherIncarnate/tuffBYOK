@@ -57,6 +57,14 @@ const FAMILY_DOMAINS: Partial<Record<ModelFamily, string>> = {
   cloudflare: "cloudflare.com",
   dashscope: "alibabacloud.com",
   siliconflow: "siliconflow.com",
+  together: "together.ai",
+  fireworks: "fireworks.ai",
+  deepinfra: "deepinfra.com",
+  nebius: "nebius.com",
+  chutes: "chutes.ai",
+  aimlapi: "aimlapi.com",
+  novita: "novita.ai",
+  replicate: "replicate.com",
 };
 
 const FAMILY_LABELS: Record<ModelFamily, string> = {
@@ -89,6 +97,14 @@ const FAMILY_LABELS: Record<ModelFamily, string> = {
   cloudflare: "Cloudflare",
   dashscope: "DashScope",
   siliconflow: "SiliconFlow",
+  together: "Together AI",
+  fireworks: "Fireworks",
+  deepinfra: "DeepInfra",
+  nebius: "Nebius",
+  chutes: "Chutes",
+  aimlapi: "AI/ML API",
+  novita: "Novita",
+  replicate: "Replicate",
   generic: "Model",
 };
 

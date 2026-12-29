@@ -8,6 +8,7 @@ import type {
   CustomEndpoint,
   ModelInfo,
   Persona,
+  ResolvedProvider,
   Thread,
 } from "@/lib/types";
 import { uid } from "@/lib/types";
@@ -22,6 +23,12 @@ import {
   resolveProvider,
 } from "@/lib/providers/registry";
 import { classifyError } from "@/lib/errors";
+import {
+  isKeyFailureWorthy,
+  noteKeyFailure,
+  noteKeySuccess,
+  swappedProviderKeys,
+} from "@/lib/providers/keys";
 import type { WireMessage } from "@/lib/providers/ProviderAdapter";
 import { detectFamily, isFreeModel } from "@/lib/models/detect";
 import { parseBackup } from "@/lib/storage/backup";
@@ -32,6 +39,7 @@ export type CloudProvider = "google" | "onedrive";
 
 export interface Settings {
   apiKeys: Record<string, string>;
+  secondaryApiKeys: Record<string, string>;
   customEndpoints: CustomEndpoint[];
   proxyByProvider: Record<string, boolean>;
   activeProviderId: string;
@@ -88,6 +96,7 @@ export const DEFAULT_PERSONAS: Persona[] = [
 
 const initialSettings: Settings = {
   apiKeys: {},
+  secondaryApiKeys: {},
   customEndpoints: [],
   proxyByProvider: {},
   activeProviderId: "openrouter",
@@ -168,6 +177,10 @@ function sanitizePersistedSettings(raw: unknown): Settings {
   }
   return {
     apiKeys: r.apiKeys && typeof r.apiKeys === "object" ? r.apiKeys : {},
+    secondaryApiKeys:
+      r.secondaryApiKeys && typeof r.secondaryApiKeys === "object" && !Array.isArray(r.secondaryApiKeys)
+        ? (r.secondaryApiKeys as Record<string, string>)
+        : {},
     customEndpoints: Array.isArray(r.customEndpoints)
       ? r.customEndpoints.filter((e) => !!e && typeof e.baseUrl === "string")
       : [],
@@ -298,6 +311,7 @@ interface Actions {
   toggleProviderHidden(providerId: string): void;
   toggleFavoriteModel(providerId: string, modelId: string): void;
   toggleFavoriteProvider(providerId: string): void;
+  setSecondaryApiKey(providerId: string, value: string): void;
   setCollapseThinking(v: boolean): void;
   setAudioReplies(v: boolean): void;
   setAudioVoice(v: string): void;
@@ -730,6 +744,14 @@ export const useStore = create<Store>()(
             : [...s.favoriteProviderIds, providerId],
         }));
       },
+      setSecondaryApiKey(providerId, value) {
+        set((s) => {
+          const secondaryApiKeys = { ...s.secondaryApiKeys };
+          if (value.trim()) secondaryApiKeys[providerId] = value;
+          else delete secondaryApiKeys[providerId];
+          return { secondaryApiKeys };
+        });
+      },
       setCollapseThinking(v) {
         set({ collapseThinkingWhenDone: v });
       },
@@ -769,7 +791,21 @@ export const useStore = create<Store>()(
         const s = get();
         const provider = resolveProvider(providerId, s);
         if (!provider) throw new Error("Unknown provider");
-        const models = await adapterFor(provider).fetchModels(provider);
+        let models: ModelInfo[];
+        try {
+          models = await adapterFor(provider).fetchModels(provider);
+          if (typeof provider.apiKeyIndex === "number") {
+            noteKeySuccess(provider.id, provider.apiKeyIndex);
+          }
+        } catch (e) {
+          const rotated = swappedProviderKeys(provider);
+          if (!rotated || !isKeyFailureWorthy(e)) throw e;
+          noteKeyFailure(provider.id, provider.apiKeyIndex ?? 0);
+          models = await adapterFor(rotated).fetchModels(rotated);
+          if (typeof rotated.apiKeyIndex === "number") {
+            noteKeySuccess(rotated.id, rotated.apiKeyIndex);
+          }
+        }
         set({ modelCache: { ...get().modelCache, [providerId]: models } });
         return models;
       },
@@ -779,6 +815,7 @@ export const useStore = create<Store>()(
         const r = raw as Partial<Settings>;
         set({
           apiKeys: r.apiKeys ?? {},
+          secondaryApiKeys: r.secondaryApiKeys ?? {},
           customEndpoints: r.customEndpoints ?? [],
           proxyByProvider: r.proxyByProvider ?? {},
           activeProviderId: r.activeProviderId ?? "openrouter",
@@ -853,6 +890,7 @@ export const useStore = create<Store>()(
       migrate: (persisted) => sanitizePersistedSettings(persisted),
       partialize: (state): Settings => ({
         apiKeys: state.apiKeys,
+        secondaryApiKeys: state.secondaryApiKeys,
         customEndpoints: state.customEndpoints,
         proxyByProvider: state.proxyByProvider,
         activeProviderId: state.activeProviderId,
@@ -934,10 +972,11 @@ async function streamInto(threadId: string, assistantId: string) {
     providerId: s.activeProviderId,
   };
 
-  try {
-    const adapter = adapterFor(provider);
+  let sawStreamChunk = false;
+  const runAttempt = async (p: ResolvedProvider) => {
+    const adapter = adapterFor(p);
     for await (const chunk of adapter.streamChat({
-      provider,
+      provider: p,
       modelId: s.activeModelId,
       messages: wire,
       system: thread?.systemPrompt || undefined,
@@ -945,8 +984,9 @@ async function streamInto(threadId: string, assistantId: string) {
       thinkingEnabled: s.thinkingEnabled,
       webSearch: s.webSearchEnabled,
       audioVoice: s.audioReplies ? s.audioVoice : undefined,
-      signal: abortController.signal,
+      signal: abortController?.signal,
     })) {
+      sawStreamChunk = true;
       if (chunk.reasoning) {
         if (!thinkingStartedAt) thinkingStartedAt = Date.now();
         current.reasoning = (current.reasoning ?? "") + chunk.reasoning;
@@ -975,6 +1015,25 @@ async function streamInto(threadId: string, assistantId: string) {
       if (now - lastFlush > 120) {
         lastFlush = now;
         await storage.putMessage({ ...current });
+      }
+    }
+  };
+
+  try {
+    try {
+      await runAttempt(provider);
+      if (typeof provider.apiKeyIndex === "number") {
+        noteKeySuccess(provider.id, provider.apiKeyIndex);
+      }
+    } catch (firstErr) {
+      // Rotate to the backup key only when nothing has streamed yet, so a
+      // retry can never duplicate partial output.
+      const rotated = sawStreamChunk ? null : swappedProviderKeys(provider);
+      if (!rotated || !isKeyFailureWorthy(firstErr)) throw firstErr;
+      noteKeyFailure(provider.id, provider.apiKeyIndex ?? 0);
+      await runAttempt(rotated);
+      if (typeof rotated.apiKeyIndex === "number") {
+        noteKeySuccess(rotated.id, rotated.apiKeyIndex);
       }
     }
   } catch (err) {
