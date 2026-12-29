@@ -3,7 +3,10 @@
 import { useMemo, useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import {
+  Check,
+  Copy,
   MessageSquareDashed,
+  Pencil,
   Pin,
   PinOff,
   Plus,
@@ -18,6 +21,7 @@ import { BrandIcon } from "@/lib/icons/BrandIcon";
 import { detectFamily } from "@/lib/models/detect";
 import { PROVIDERS } from "@/lib/providers/registry";
 import { hasKeyFor } from "./TopBar";
+import { storage } from "@/lib/storage/indexedDb";
 import { cn, timeAgo } from "@/lib/utils/cn";
 
 function groupLabel(ts: number): string {
@@ -38,7 +42,37 @@ function ThreadRow({ thread }: { thread: Thread }) {
   const selectThread = useStore((s) => s.selectThread);
   const deleteThread = useStore((s) => s.deleteThread);
   const togglePin = useStore((s) => s.togglePin);
+  const renameThread = useStore((s) => s.renameThread);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [renaming, setRenaming] = useState(false);
+  const [copied, setCopied] = useState(false);
+
+  const saveRename = (value: string) => {
+    setRenaming(false);
+    if (value.trim() && value.trim() !== thread.title) void renameThread(thread.id, value);
+  };
+
+  const copyTranscript = async () => {
+    const msgs = await storage.listMessages(thread.id);
+    const md = [
+      `# ${thread.title}`,
+      "",
+      ...msgs
+        .filter((m) => !m.error && m.content.trim())
+        .map((m) =>
+          m.role === "user"
+            ? `## You\n\n${m.content}`
+            : `## ${m.modelId ?? "Assistant"}\n\n${m.content}`,
+        ),
+    ].join("\n\n");
+    try {
+      await navigator.clipboard.writeText(md);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1500);
+    } catch {
+      /* clipboard unavailable */
+    }
+  };
 
   return (
     <div
@@ -52,12 +86,26 @@ function ThreadRow({ thread }: { thread: Thread }) {
     >
       <BrandIcon family={detectFamily(thread.modelId)} size={16} modelId={thread.modelId} />
       <div className="min-w-0 flex-1">
-        <p className="truncate text-[13px] font-medium text-zinc-200">{thread.title}</p>
+        {renaming ? (
+          <input
+            autoFocus
+            defaultValue={thread.title}
+            onClick={(e) => e.stopPropagation()}
+            onBlur={(e) => saveRename(e.currentTarget.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") saveRename(e.currentTarget.value);
+              if (e.key === "Escape") setRenaming(false);
+            }}
+            className="w-full rounded-[6px] border border-violet-400/40 bg-black/30 px-1.5 py-0.5 text-[13px] font-medium text-zinc-100 outline-none"
+          />
+        ) : (
+          <p className="truncate text-[13px] font-medium text-zinc-200">{thread.title}</p>
+        )}
         <p className="truncate text-[11px] text-zinc-500">
           {thread.modelId} · {timeAgo(thread.updatedAt)}
         </p>
       </div>
-      <div className="flex shrink-0 items-center gap-0.5 opacity-0 transition group-hover:opacity-100">
+      <div className="flex shrink-0 items-center gap-0.5 opacity-70 transition md:opacity-0 md:group-hover:opacity-100">
         <button
           title={thread.pinned ? "Unpin" : "Pin"}
           onClick={(e) => {
@@ -67,6 +115,26 @@ function ThreadRow({ thread }: { thread: Thread }) {
           className="rounded-[6px] p-1.5 text-zinc-400 hover:bg-white/[0.07] hover:text-zinc-100"
         >
           {thread.pinned ? <PinOff size={13} /> : <Pin size={13} />}
+        </button>
+        <button
+          title="Rename chat"
+          onClick={(e) => {
+            e.stopPropagation();
+            setRenaming(true);
+          }}
+          className="rounded-[6px] p-1.5 text-zinc-400 hover:bg-white/[0.07] hover:text-zinc-100"
+        >
+          <Pencil size={13} />
+        </button>
+        <button
+          title="Copy transcript as Markdown"
+          onClick={(e) => {
+            e.stopPropagation();
+            void copyTranscript();
+          }}
+          className="rounded-[6px] p-1.5 text-zinc-400 hover:bg-white/[0.07] hover:text-zinc-100"
+        >
+          {copied ? <Check size={13} className="text-emerald-300" /> : <Copy size={13} />}
         </button>
         <button
           title="Delete chat"

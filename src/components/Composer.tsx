@@ -55,6 +55,15 @@ export function Composer() {
     el.style.height = `${Math.min(el.scrollHeight, 160)}px`;
   }, [text]);
 
+  const wasStreaming = useRef(false);
+  useEffect(() => {
+    if (isStreaming) wasStreaming.current = true;
+    else if (wasStreaming.current) {
+      wasStreaming.current = false;
+      textareaRef.current?.focus();
+    }
+  }, [isStreaming]);
+
   const onFiles = async (files: FileList | null) => {
     if (!files) return;
     const images = Array.from(files).filter((f) => f.type.startsWith("image/"));

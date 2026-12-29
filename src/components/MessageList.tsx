@@ -197,6 +197,15 @@ const ERROR_ACCENTS: Record<MessageError["kind"], string> = {
 function ErrorCallout({ message }: { message: ChatMessage }) {
   const err = message.error!;
   const [showRaw, setShowRaw] = useState(false);
+  const [retryIn, setRetryIn] = useState<number | undefined>(err.retryAfterSeconds);
+  useEffect(() => {
+    if (retryIn === undefined || retryIn <= 0) return;
+    const id = setTimeout(
+      () => setRetryIn((v) => (v !== undefined && v > 0 ? v - 1 : v)),
+      1000,
+    );
+    return () => clearTimeout(id);
+  }, [retryIn]);
   const setSettingsOpen = useStore((s) => s.setSettingsOpen);
   const retryMessage = useStore((s) => s.retryMessage);
   const setProxy = useStore((s) => s.setProxy);
@@ -226,9 +235,10 @@ function ErrorCallout({ message }: { message: ChatMessage }) {
           <div className="mt-3 flex flex-wrap gap-2">
             <button
               onClick={() => void retryMessage(message.id)}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-white/15 bg-white/[0.07] px-3 py-1.5 text-xs font-medium text-zinc-100 transition hover:bg-white/[0.14]"
+              disabled={retryIn !== undefined && retryIn > 0}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-white/15 bg-white/[0.07] px-3 py-1.5 text-xs font-medium text-zinc-100 transition hover:bg-white/[0.14] disabled:cursor-wait disabled:opacity-50"
             >
-              <RotateCcw size={13} /> Retry
+              <RotateCcw size={13} /> {retryIn !== undefined && retryIn > 0 ? `Retry in ${retryIn}s` : "Retry"}
             </button>
             {(err.kind === "auth" || err.kind === "rate_limit" || err.kind === "not_found") && (
               <button
@@ -494,13 +504,23 @@ function MessageBubble({ message, isLast }: { message: ChatMessage; isLast: bool
 // ─── Stream ──────────────────────────────────────────────────────────────────
 export function MessageList() {
   const messages = useStore((s) => s.messages);
+  const activeThreadId = useStore((s) => s.activeThreadId);
   const scrollRef = useRef<HTMLDivElement>(null);
   const lastLen = messages[messages.length - 1]?.content.length ?? 0;
   const lastReasoningLen = messages[messages.length - 1]?.reasoning?.length ?? 0;
 
+  // Jump to bottom when switching threads
   useEffect(() => {
     const el = scrollRef.current;
     if (el) el.scrollTop = el.scrollHeight;
+  }, [activeThreadId]);
+
+  // While streaming: follow only if the reader is already near the bottom
+  useEffect(() => {
+    const el = scrollRef.current;
+    if (!el) return;
+    const distance = el.scrollHeight - el.scrollTop - el.clientHeight;
+    if (distance < 200) el.scrollTop = el.scrollHeight;
   }, [messages.length, lastLen, lastReasoningLen]);
 
   return (

@@ -23,7 +23,11 @@ export const openAICompatAdapter: ProviderAdapter = {
     );
     await ensureOk(res);
     const json = await res.json();
-    const list: any[] = Array.isArray(json?.data) ? json.data : [];
+    const list: any[] = Array.isArray(json?.data)
+      ? json.data
+      : Array.isArray(json?.models)
+        ? json.models // Ollama shape
+        : [];
     return list
       .map((m): ModelInfo => {
         const pricing =
@@ -31,12 +35,13 @@ export const openAICompatAdapter: ProviderAdapter = {
             ? `$${Number(m.pricing.prompt).toFixed(4)}/$${Number(m.pricing.completion).toFixed(4)} per 1M`
             : undefined;
         return inferCapabilities({
-          id: String(m.id),
+          id: String(m.id ?? m.name ?? ""),
           name: m.name ? String(m.name) : undefined,
           contextLength: m.context_length ?? m.contextLength ?? undefined,
           pricing,
         });
       })
+      .filter((m) => m.id.length > 0)
       .sort((a, b) => a.id.localeCompare(b.id));
   },
 
