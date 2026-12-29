@@ -219,6 +219,18 @@ export const openAICompatAdapter: ProviderAdapter = {
       // Ask OpenRouter to surface reasoning tokens in `delta.reasoning`.
       body.reasoning = { enabled: !!req.thinkingEnabled };
     }
+    if (req.webSearch) {
+      if (provider.id === "openrouter") {
+        body.plugins = [{ id: "web-search" }];
+      } else if (
+        provider.id === "openai" &&
+        modelId.toLowerCase().includes("search-preview")
+      ) {
+        body.web_search_options = {};
+      } else if (provider.id === "xai" && /grok-[34]/.test(modelId.toLowerCase())) {
+        body.tools = [{ type: "web_search" }];
+      }
+    }
     // Ask for token usage in the final stream chunk (OpenAI requires the
     // opt-in; most compat endpoints accept it). Skipped for loopback
     // servers, and retried without it on a 400 for strict APIs.

@@ -61,6 +61,7 @@ export function buildSettingsSnapshot() {
     theme: s.theme,
     temperature: s.temperature,
     thinkingEnabled: s.thinkingEnabled,
+    webSearchEnabled: s.webSearchEnabled,
     collapseThinkingWhenDone: s.collapseThinkingWhenDone,
     audioReplies: s.audioReplies,
     audioVoice: s.audioVoice,

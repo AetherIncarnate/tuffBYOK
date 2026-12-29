@@ -73,6 +73,7 @@ Your keys and chats are **never** stored on Vercel — they live in the visitor'
 - **Direct providers** — OpenAI, Anthropic (with
   `anthropic-dangerous-direct-browser-access: true` and extended-thinking parsing),
   Google Gemini (thought parts), xAI, DeepSeek, Groq, Mistral, Ollama (local).
+- **Web search toggle** — the composer's Web search button lets supported models search the live web server-side (OpenRouter `web-search` plugin, Anthropic `web_search` tool, Gemini grounding, OpenAI search-preview models, Grok live search); unsupported providers/models ignore it safely.
 - **Thinking visualization** — parses `<think>` tags, Anthropic `thinking` blocks,
   OpenAI/OpenRouter reasoning deltas and Gemini thought parts into a frosted
   “Thought process” accordion with a live timer; auto-collapses when the answer streams.

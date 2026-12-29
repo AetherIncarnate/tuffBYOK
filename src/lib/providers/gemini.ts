@@ -1,7 +1,7 @@
 import type { ProviderAdapter } from "./ProviderAdapter";
 import { ensureOk, fetchVia, readSse } from "./http";
 import { ProviderError } from "../errors";
-import { inferCapabilities } from "../models/detect";
+import { inferCapabilities, supportsWebSearch } from "../models/detect";
 
 /**
  * Google Gemini adapter (generative language API, SSE streaming).
@@ -64,6 +64,9 @@ export const geminiAdapter: ProviderAdapter = {
       },
     };
     if (req.system) body.systemInstruction = { parts: [{ text: req.system }] };
+    if (req.webSearch && supportsWebSearch("gemini", modelId)) {
+      body.tools = [{ google_search: {} }];
+    }
 
     const res = await fetchVia(
       url,

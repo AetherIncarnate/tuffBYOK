@@ -1,7 +1,7 @@
 import type { ProviderAdapter } from "./ProviderAdapter";
 import { ensureOk, fetchVia, readSse } from "./http";
 import { ProviderError } from "../errors";
-import { inferCapabilities } from "../models/detect";
+import { inferCapabilities, supportsWebSearch } from "../models/detect";
 
 /**
  * Anthropic native Messages API adapter.
@@ -72,6 +72,9 @@ export const anthropicAdapter: ProviderAdapter = {
       body.thinking = { type: "enabled", budget_tokens: 2048 };
       // Anthropic requires temperature 0/1 with extended thinking
       if (typeof body.temperature === "number" && body.temperature > 1) body.temperature = 1;
+    }
+    if (req.webSearch && supportsWebSearch("anthropic", modelId)) {
+      body.tools = [{ type: "web_search_20250305", name: "web_search", max_uses: 5 }];
     }
 
     const res = await fetchVia(
