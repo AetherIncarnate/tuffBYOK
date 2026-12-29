@@ -19,7 +19,8 @@ import {
   Zap,
 } from "lucide-react";
 import { useStore } from "@/store/useStore";
-import { allProviderIds, getProviderDef, modelsForProvider, providerDisplayName, resolveProvider } from "@/lib/providers/registry";
+import { allProviderIds, getProviderDef, isLocalProvider, modelsForProvider, providerDisplayName, resolveProvider } from "@/lib/providers/registry";
+import { isProviderVisible } from "@/lib/providers/visibility";
 import type { ModelInfo } from "@/lib/types";
 import { BrandIcon } from "@/lib/icons/BrandIcon";
 import { AuthButton } from "@/components/AuthButton";
@@ -132,6 +133,9 @@ function FilterSelect({
 function ModelPicker({ anchorRef }: { anchorRef: { current: HTMLDivElement | null } }) {
   const open = useStore((s) => s.modelPickerOpen);
   const setOpen = useStore((s) => s.setModelPickerOpen);
+  const hideUnconfiguredProviders = useStore((s) => s.hideUnconfiguredProviders);
+  const hideLocalProviders = useStore((s) => s.hideLocalProviders);
+  const hiddenProviderIds = useStore((s) => s.hiddenProviderIds);
   const setSettingsOpen = useStore((s) => s.setSettingsOpen);
   const activeProviderId = useStore((s) => s.activeProviderId);
   const activeModelId = useStore((s) => s.activeModelId);
@@ -203,14 +207,34 @@ function ModelPicker({ anchorRef }: { anchorRef: { current: HTMLDivElement | nul
     };
   }, [open, anchorRef]);
 
-  // Reset scope/highlight each time the picker opens
+  const providerIds = useMemo(() => {
+    const st = useStore.getState();
+    const prefs = {
+      hideUnconfigured: hideUnconfiguredProviders,
+      hideLocal: hideLocalProviders,
+      hiddenIds: hiddenProviderIds,
+    };
+    return allProviderIds(st).filter((pid) =>
+      isProviderVisible(pid, prefs, {
+        hasKey: hasKeyFor(pid, { apiKeys, customEndpoints }),
+        isLocal: isLocalProvider(pid, customEndpoints),
+      }),
+    );
+  }, [hideUnconfiguredProviders, hideLocalProviders, hiddenProviderIds, apiKeys, customEndpoints]);
+  const hiddenCount = Math.max(
+    0,
+    allProviderIds(useStore.getState()).length - providerIds.length,
+  );
+
+  // Reset scope/highlight each time the picker opens (falling back to
+  // All providers when the active provider is currently hidden)
   useEffect(() => {
     if (open) {
-      setScope(activeProviderId);
+      setScope(providerIds.includes(activeProviderId) ? activeProviderId : ALL_SCOPE);
       setQuery("");
       setHighlight(0);
     }
-  }, [open, activeProviderId]);
+  }, [open, activeProviderId, providerIds]);
 
   useEffect(() => {
     if (!open) return;
@@ -221,7 +245,6 @@ function ModelPicker({ anchorRef }: { anchorRef: { current: HTMLDivElement | nul
     return () => window.removeEventListener("keydown", onKey);
   }, [open, setOpen]);
 
-  const providerIds = allProviderIds(useStore.getState());
   const isAll = scope === ALL_SCOPE;
 
   const scopedEntries = useMemo<PickerEntry[]>(() => {
@@ -448,9 +471,23 @@ function ModelPicker({ anchorRef }: { anchorRef: { current: HTMLDivElement | nul
           >
             {/* Scope selector */}
             <div className="border-b border-white/[0.06] p-3">
-              <p className="mb-2 px-1 font-mono text-[10px] font-medium uppercase tracking-[0.14em] text-zinc-500">
-                Provider / Router
-              </p>
+              <div className="mb-2 flex items-center justify-between px-1">
+                <p className="font-mono text-[10px] font-medium uppercase tracking-[0.14em] text-zinc-500">
+                  Provider / Router
+                </p>
+                {hiddenCount > 0 && (
+                  <button
+                    onClick={() => {
+                      setOpen(false);
+                      setSettingsOpen(true, "providers");
+                    }}
+                    className="text-[11px] text-zinc-500 transition hover:text-zinc-200"
+                    title="Some providers are hidden in the picker — manage in Settings"
+                  >
+                    {hiddenCount} hidden · manage
+                  </button>
+                )}
+              </div>
               <div
                 ref={chipsRef}
                 className="relative flex gap-1.5 overflow-x-auto pb-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"

@@ -1,5 +1,6 @@
 import type { CustomEndpoint, ModelInfo, ProviderKind, ResolvedProvider } from "../types";
 import { inferCapabilities } from "../models/detect";
+import { isLoopbackUrl } from "./visibility";
 import type { ProviderAdapter } from "./ProviderAdapter";
 import { openAICompatAdapter } from "./openaiCompat";
 import { anthropicAdapter } from "./anthropic";
@@ -549,6 +550,21 @@ export function adapterFor(provider: ResolvedProvider): ProviderAdapter {
 }
 
 /** All selectable provider ids: built-ins + custom endpoints. */
+/** Local providers run on this machine: loopback base URLs (Ollama,
+ *  LM Studio-style custom endpoints, LiteLLM on localhost, …). */
+export function isLocalProvider(
+  providerId: string,
+  customEndpoints: CustomEndpoint[],
+): boolean {
+  const def = getProviderDef(providerId);
+  if (def) return isLoopbackUrl(def.baseUrl);
+  if (isCustomProviderId(providerId)) {
+    const ep = customEndpoints.find((c) => customProviderId(c.id) === providerId);
+    return ep ? isLoopbackUrl(ep.baseUrl) : false;
+  }
+  return false;
+}
+
 export function allProviderIds(settings: SettingsSlice): string[] {
   return [
     ...PROVIDERS.map((p) => p.id),

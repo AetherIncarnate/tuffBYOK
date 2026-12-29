@@ -162,6 +162,42 @@ function KeyInput({ value, onChange, placeholder }: { value: string; onChange: (
 }
 
 // ─── Providers tab ───────────────────────────────────────────────────────────
+function PickerVisibilityCard() {
+  const hideUnconfiguredProviders = useStore((s) => s.hideUnconfiguredProviders);
+  const hideLocalProviders = useStore((s) => s.hideLocalProviders);
+  const setHideUnconfiguredProviders = useStore((s) => s.setHideUnconfiguredProviders);
+  const setHideLocalProviders = useStore((s) => s.setHideLocalProviders);
+  const hiddenProviderIds = useStore((s) => s.hiddenProviderIds);
+  return (
+    <div className="glass-strong mb-3 rounded-[14px] p-4">
+      <h4 className="text-sm font-semibold text-zinc-50">Model picker visibility</h4>
+      <p className="mt-1 text-[13px] leading-snug text-zinc-400">
+        Choose which providers show up in the model picker provider list. This page always
+        shows everything, so anything hidden can be brought back here.
+      </p>
+      <div className="mt-1 divide-y divide-white/[0.05]">
+        <SyncToggle
+          label="Hide providers without a key"
+          description="Providers with no API key yet disappear from the picker (their models too)."
+          checked={hideUnconfiguredProviders}
+          onChange={setHideUnconfiguredProviders}
+        />
+        <SyncToggle
+          label="Hide local providers"
+          description="Ollama and custom endpoints pointing at localhost / 127.0.0.1."
+          checked={hideLocalProviders}
+          onChange={setHideLocalProviders}
+        />
+      </div>
+      <p className="mt-1 text-[12px] text-zinc-500">
+        {hiddenProviderIds.length === 0
+          ? "No providers hidden individually."
+          : `${hiddenProviderIds.length} ${hiddenProviderIds.length === 1 ? "provider" : "providers"} hidden individually — toggle the eye button on its card below.`}
+      </p>
+    </div>
+  );
+}
+
 function ProviderCards() {
   const apiKeys = useStore((s) => s.apiKeys);
   const setApiKey = useStore((s) => s.setApiKey);
@@ -169,6 +205,8 @@ function ProviderCards() {
   const setProxy = useStore((s) => s.setProxy);
   const fetchModels = useStore((s) => s.fetchModels);
   const modelCache = useStore((s) => s.modelCache);
+  const hiddenProviderIds = useStore((s) => s.hiddenProviderIds);
+  const toggleProviderHidden = useStore((s) => s.toggleProviderHidden);
   const [syncingId, setSyncingId] = useState<string | null>(null);
   const [syncMsg, setSyncMsg] = useState<Record<string, string>>({});
 
@@ -189,8 +227,12 @@ function ProviderCards() {
       {PROVIDERS.map((p) => {
         const key = apiKeys[p.id] ?? "";
         const ready = p.requiresKey ? !!key : true;
+        const isHidden = hiddenProviderIds.includes(p.id);
         return (
-          <div key={p.id} className="glass-inset rounded-[14px] p-4">
+          <div
+            key={p.id}
+            className={cn("glass-inset rounded-[14px] p-4 transition-opacity", isHidden && "opacity-55")}
+          >
             <div className="flex items-start gap-3">
               <div className="glass-inset flex h-10 w-10 shrink-0 items-center justify-center rounded-[10px]">
                 <BrandIcon family={PROVIDER_FAMILY[p.id] ?? detectFamily(p.id)} size={21} />
@@ -211,6 +253,15 @@ function ProviderCards() {
                 <p className="mt-0.5 text-xs leading-5 text-zinc-500">{p.blurb}</p>
                 <p className="mt-0.5 truncate font-mono text-[11px] text-zinc-600">{p.baseUrl}</p>
               </div>
+              <button
+                onClick={() => toggleProviderHidden(p.id)}
+                className="shrink-0 rounded-[8px] p-1.5 text-zinc-500 transition hover:bg-white/[0.07] hover:text-zinc-100"
+                title={isHidden ? "Show in model picker" : "Hide in model picker"}
+                aria-label={isHidden ? `Show ${p.name} in model picker` : `Hide ${p.name} in model picker`}
+                aria-pressed={isHidden}
+              >
+                {isHidden ? <EyeOff size={15} /> : <Eye size={15} />}
+              </button>
             </div>
 
             <div className="mt-3 flex flex-col gap-2.5 sm:flex-row sm:items-center">
@@ -260,6 +311,8 @@ function ProviderCards() {
 
 function CustomEndpoints() {
   const endpoints = useStore((s) => s.customEndpoints);
+  const hiddenProviderIds = useStore((s) => s.hiddenProviderIds);
+  const toggleProviderHidden = useStore((s) => s.toggleProviderHidden);
   const upsert = useStore((s) => s.upsertCustomEndpoint);
   const remove = useStore((s) => s.deleteCustomEndpoint);
   const fetchModels = useStore((s) => s.fetchModels);
@@ -333,7 +386,13 @@ function CustomEndpoints() {
 
       <div className="flex flex-col gap-3">
         {endpoints.map((ep) => (
-          <div key={ep.id} className="glass-inset rounded-[14px] p-4">
+          <div
+            key={ep.id}
+            className={cn(
+              "glass-inset rounded-[14px] p-4 transition-opacity",
+              hiddenProviderIds.includes(customProviderId(ep.id)) && "opacity-55",
+            )}
+          >
             <div className="flex items-start gap-3">
               <BrandIcon family="openrouter" size={20} className="mt-1" />
               <div className="min-w-0 flex-1">
@@ -345,6 +404,23 @@ function CustomEndpoints() {
                 </p>
               </div>
               <div className="flex shrink-0 items-center gap-1.5">
+                <button
+                  onClick={() => toggleProviderHidden(customProviderId(ep.id))}
+                  className="rounded-lg p-1.5 text-zinc-500 transition hover:bg-white/[0.08] hover:text-zinc-100"
+                  title={
+                    hiddenProviderIds.includes(customProviderId(ep.id))
+                      ? "Show in model picker"
+                      : "Hide in model picker"
+                  }
+                  aria-label="Toggle provider visibility in the model picker"
+                  aria-pressed={hiddenProviderIds.includes(customProviderId(ep.id))}
+                >
+                  {hiddenProviderIds.includes(customProviderId(ep.id)) ? (
+                    <EyeOff size={14} />
+                  ) : (
+                    <Eye size={14} />
+                  )}
+                </button>
                 <button
                   onClick={() => void sync(ep)}
                   disabled={syncing === ep.id}
@@ -1727,6 +1803,7 @@ export function SettingsModal() {
               <div className="min-h-0 flex-1 overflow-y-auto p-5">
                 {tab === "providers" && (
                   <>
+                    <PickerVisibilityCard />
                     <ProviderCards />
                     <CustomEndpoints />
                   </>

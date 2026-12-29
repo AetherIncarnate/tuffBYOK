@@ -44,6 +44,9 @@ export interface Settings {
   temperature: number;
   thinkingEnabled: boolean;
   webSearchEnabled: boolean;
+  hideUnconfiguredProviders: boolean;
+  hideLocalProviders: boolean;
+  hiddenProviderIds: string[];
   collapseThinkingWhenDone: boolean;
   audioReplies: boolean;
   audioVoice: string;
@@ -95,6 +98,9 @@ const initialSettings: Settings = {
   temperature: 0.7,
   thinkingEnabled: true,
   webSearchEnabled: false,
+  hideUnconfiguredProviders: false,
+  hideLocalProviders: false,
+  hiddenProviderIds: [],
   collapseThinkingWhenDone: true,
   audioReplies: false,
   audioVoice: "alloy",
@@ -191,6 +197,11 @@ function sanitizePersistedSettings(raw: unknown): Settings {
     temperature: typeof r.temperature === "number" ? r.temperature : 0.7,
     thinkingEnabled: r.thinkingEnabled !== false,
     webSearchEnabled: r.webSearchEnabled === true,
+    hideUnconfiguredProviders: r.hideUnconfiguredProviders === true,
+    hideLocalProviders: r.hideLocalProviders === true,
+    hiddenProviderIds: Array.isArray(r.hiddenProviderIds)
+      ? r.hiddenProviderIds.filter((x): x is string => typeof x === "string")
+      : [],
     collapseThinkingWhenDone: r.collapseThinkingWhenDone !== false,
     audioReplies: !!r.audioReplies,
     audioVoice: typeof r.audioVoice === "string" ? r.audioVoice : "alloy",
@@ -266,6 +277,9 @@ interface Actions {
   setTemperature(n: number): void;
   setThinkingEnabled(v: boolean): void;
   setWebSearchEnabled(v: boolean): void;
+  setHideUnconfiguredProviders(v: boolean): void;
+  setHideLocalProviders(v: boolean): void;
+  toggleProviderHidden(providerId: string): void;
   setCollapseThinking(v: boolean): void;
   setAudioReplies(v: boolean): void;
   setAudioVoice(v: string): void;
@@ -664,6 +678,19 @@ export const useStore = create<Store>()(
       setWebSearchEnabled(v) {
         set({ webSearchEnabled: v });
       },
+      setHideUnconfiguredProviders(v) {
+        set({ hideUnconfiguredProviders: v });
+      },
+      setHideLocalProviders(v) {
+        set({ hideLocalProviders: v });
+      },
+      toggleProviderHidden(providerId) {
+        set((s) => ({
+          hiddenProviderIds: s.hiddenProviderIds.includes(providerId)
+            ? s.hiddenProviderIds.filter((x) => x !== providerId)
+            : [...s.hiddenProviderIds, providerId],
+        }));
+      },
       setCollapseThinking(v) {
         set({ collapseThinkingWhenDone: v });
       },
@@ -725,6 +752,9 @@ export const useStore = create<Store>()(
           temperature: r.temperature ?? 0.7,
           thinkingEnabled: r.thinkingEnabled ?? true,
           webSearchEnabled: r.webSearchEnabled ?? false,
+          hideUnconfiguredProviders: r.hideUnconfiguredProviders ?? false,
+          hideLocalProviders: r.hideLocalProviders ?? false,
+          hiddenProviderIds: r.hiddenProviderIds ?? [],
           collapseThinkingWhenDone: r.collapseThinkingWhenDone ?? true,
           audioReplies: r.audioReplies ?? false,
           audioVoice: r.audioVoice ?? "alloy",
@@ -794,6 +824,9 @@ export const useStore = create<Store>()(
         temperature: state.temperature,
         thinkingEnabled: state.thinkingEnabled,
         webSearchEnabled: state.webSearchEnabled,
+        hideUnconfiguredProviders: state.hideUnconfiguredProviders,
+        hideLocalProviders: state.hideLocalProviders,
+        hiddenProviderIds: state.hiddenProviderIds,
         collapseThinkingWhenDone: state.collapseThinkingWhenDone,
         audioReplies: state.audioReplies,
         audioVoice: state.audioVoice,
