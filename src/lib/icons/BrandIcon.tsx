@@ -47,7 +47,9 @@ const FAMILY_LABELS: Record<ModelFamily, string> = {
   generic: "Model",
 };
 
-const TOKEN = process.env.NEXT_PUBLIC_LOGO_DEV_TOKEN ?? "";
+// Publishable keys are designed to ship in client code. The env var always
+// wins; the fallback keeps logos working out-of-the-box for this deployment.
+const TOKEN = process.env.NEXT_PUBLIC_LOGO_DEV_TOKEN || "pk_DMjYXh6LR8GusyUcqmSfmg";
 
 export function logoUrlForFamily(family: ModelFamily, size = 96, dark = true): string | null {
   const domain = FAMILY_DOMAINS[family];
