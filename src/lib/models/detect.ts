@@ -51,13 +51,13 @@ export function detectFamily(modelId: string): ModelFamily {
   // not the Anthropic company logo — including manual/router model IDs.
   if (/claude/.test(hay)) return "claude";
   if (/anthropic/.test(hay)) return "anthropic";
-  if (/glm|chatglm|zhipu/.test(hay)) return "zhipu";
-  if (/gpt-|gpt4|gpt5|\bo1\b|\bo3\b|\bo4\b|chatgpt|codex/.test(hay)) return "openai";
-  if (/gemini|gemma|google|palm|bison/.test(hay)) return "google";
+  if (/glm|chatglm|zhipu|codegeex|cogview|cogvideo/.test(hay)) return "zhipu";
+  if (/gpt-|gpt4|gpt5|\bo1\b|\bo3\b|\bo4\b|chatgpt|codex|whisper/.test(hay)) return "openai";
+  if (/gemini|gemma|google|palm|bison|veo|imagen/.test(hay)) return "google";
   if (/grok|xai/.test(hay)) return "xai";
   if (/deepseek/.test(hay)) return "deepseek";
   if (/qwen|qwq|tongyi/.test(hay)) return "qwen";
-  if (/mistral|mixtral|codestral|magistral|ministral/.test(hay)) return "mistral";
+  if (/mistral|mixtral|codestral|magistral|ministral|devstral/.test(hay)) return "mistral";
   if (/llama|meta-llama|llava/.test(hay)) return "meta";
   if (/literouter/.test(hay)) return "literouter";
   if (/linkapi/.test(hay)) return "linkapi";

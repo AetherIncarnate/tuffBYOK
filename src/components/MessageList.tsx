@@ -585,7 +585,13 @@ function MessageBubble({ message, isLast }: { message: ChatMessage; isLast: bool
       className="group flex gap-3.5"
     >
       <div className="glass-inset flex h-9 w-9 shrink-0 items-center justify-center rounded-[10px]">
-        <BrandIcon family={family} size={19} modelId={message.modelId} />
+        <BrandIcon
+          family={family}
+          size={19}
+          modelId={message.modelId}
+          providerId={message.providerId}
+          providerBaseUrl={resolvedProvider?.baseUrl}
+        />
       </div>
       <div className="min-w-0 flex-1">
         <div className="mb-1.5 flex flex-wrap items-center gap-2">

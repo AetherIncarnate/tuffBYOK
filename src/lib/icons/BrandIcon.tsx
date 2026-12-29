@@ -18,8 +18,8 @@ import {
  * Candidates are tried in order, advancing on load error:
  *   1. the model's own logo domain (grok.com for Grok, claude.ai for
  *      Claude, chatgpt.com for ChatGPT, …) — see modelLogo.ts
- *   2. the provider's logo domain
- *   3. the model family's (creator's) logo domain
+ *   2. the model family's (creator's) logo domain
+ *   3. the provider's logo domain
  *   4. the registrable domain derived from the provider base URL
  *   5. the provider site's own favicon
  *   6. a neutral monogram tile (deliberately not a fake drawn logo)
@@ -161,12 +161,11 @@ export function BrandIcon({
       return urls;
     }
     const favicon = faviconUrlForBaseUrl(providerBaseUrl);
-    const isCustom = !!providerId?.startsWith("custom:");
-    // Custom endpoints have no brand: their own favicon comes first.
-    if (isCustom) pushUrl(favicon);
+    // Precedence: model logo → creator (family) logo → provider logo →
+    // derived provider domain → provider site favicon.
     pushDomain(modelLogoDomain(modelId));
-    pushDomain(providerLogoDomain(providerId));
     pushDomain(FAMILY_DOMAINS[family]);
+    pushDomain(providerLogoDomain(providerId));
     pushDomain(domainFromBaseUrl(providerBaseUrl));
     pushUrl(favicon);
     return urls;
