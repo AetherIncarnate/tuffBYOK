@@ -18,7 +18,7 @@ const FAMILY_DOMAINS: Partial<Record<ModelFamily, string>> = {
   openai: "openai.com",
   anthropic: "anthropic.com",
   claude: "claude.ai",
-  google: "google.com",
+  google: "gemini.google.com",
   xai: "x.ai",
   deepseek: "deepseek.com",
   groq: "groq.com",
@@ -83,8 +83,7 @@ const FAMILY_LABELS: Record<ModelFamily, string> = {
 // wins; the fallback keeps logos working out-of-the-box for this deployment.
 const TOKEN = process.env.NEXT_PUBLIC_LOGO_DEV_TOKEN || "pk_DMjYXh6LR8GusyUcqmSfmg";
 
-export function logoUrlForFamily(family: ModelFamily, size = 96, dark = true): string | null {
-  const domain = FAMILY_DOMAINS[family];
+function logoUrlForDomain(domain: string, size = 96, dark = true): string | null {
   if (!domain || !TOKEN) return null;
   const params = new URLSearchParams({
     token: TOKEN,
@@ -97,43 +96,13 @@ export function logoUrlForFamily(family: ModelFamily, size = 96, dark = true): s
   return `https://img.logo.dev/${domain}?${params.toString()}`;
 }
 
+export function logoUrlForFamily(family: ModelFamily, size = 96, dark = true): string | null {
+  const domain = FAMILY_DOMAINS[family];
+  return domain ? logoUrlForDomain(domain, size, dark) : null;
+}
+
 /** True when real logo.dev logos will render (token configured). */
 export const hasLogoDevToken = TOKEN.length > 0;
-
-/** The actual Gemini spark mark (four-pointed star, blue→violet→red
- *  gradient) — used for all Gemini models instead of the Google "G". */
-function GeminiSpark({ size, className }: { size: number; className?: string }) {
-  return (
-    <svg
-      width={size}
-      height={size}
-      viewBox="0 0 48 48"
-      fill="none"
-      role="img"
-      aria-label="Gemini logo"
-      className={cn("shrink-0", className)}
-    >
-      <defs>
-        <linearGradient
-          id="tuffbyok-gemini-grad"
-          x1="6"
-          y1="2"
-          x2="42"
-          y2="46"
-          gradientUnits="userSpaceOnUse"
-        >
-          <stop offset="0%" stopColor="#4285F4" />
-          <stop offset="55%" stopColor="#9B72CB" />
-          <stop offset="100%" stopColor="#D96570" />
-        </linearGradient>
-      </defs>
-      <path
-        d="M24 0C24 13.3 34.7 24 48 24 34.7 24 24 34.7 24 48 24 34.7 13.3 24 0 24 13.3 24 24 13.3 24 0Z"
-        fill="url(#tuffbyok-gemini-grad)"
-      />
-    </svg>
-  );
-}
 
 export function BrandIcon({
   family,
@@ -147,30 +116,27 @@ export function BrandIcon({
   className?: string;
   /** used for the fallback monogram initial on manual/generic model IDs */
   modelId?: string;
-  /** render the Google "G" logo instead of the Gemini spark (sign-in buttons) */
+  /** render the Google "G" logo (google.com) instead of the Gemini logo (sign-in buttons) */
   useGoogleLogo?: boolean;
 }) {
   const theme = useStore((s) => s.theme);
   const [failed, setFailed] = useState(false);
-  const url = logoUrlForFamily(family, 96, theme === "dark");
+  const url =
+    family === "google" && useGoogleLogo
+      ? logoUrlForDomain("google.com", 96, theme === "dark")
+      : logoUrlForFamily(family, 96, theme === "dark");
   // Reset failure state when the resolved logo changes (e.g. switching
   // to a manually-entered model ID) so the new logo gets a chance to load.
   useEffect(() => {
     setFailed(false);
   }, [url]);
 
-  // Gemini models show the actual Gemini spark mark, not the Google "G"
-  // (the sign-in button opts into the Google logo via useGoogleLogo).
-  if (family === "google" && !useGoogleLogo) {
-    return <GeminiSpark size={size} className={className} />;
-  }
-
   if (url && !failed) {
     return (
       // eslint-disable-next-line @next/next/no-img-element
       <img
         src={url}
-        alt={`${modelId ?? FAMILY_LABELS[family]} logo`}
+        alt={`${modelId ?? (family === "google" && !useGoogleLogo ? "Gemini" : FAMILY_LABELS[family])} logo`}
         width={size}
         height={size}
         loading="lazy"
