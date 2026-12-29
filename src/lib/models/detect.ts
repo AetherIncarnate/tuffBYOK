@@ -55,12 +55,24 @@ const VISION_PATTERNS = [
   /gpt-4o|gpt-4\.5|gpt-5|claude-3|claude-sonnet-4|claude-opus-4|gemini|gemma-3|vision|vl-|llava|pixtral|mistral-large|mistral-medium|grok-4|grok-vision|qwen.*vl|qvq|llama-3\.2|llama-4|gpt-4-turbo/,
 ];
 
+const FREE_ID_PATTERNS = [/:free\b/, /-free\b/, /\bfree\b/];
+const ZERO_PRICING = /^\$0(?:\.0+)?\s*\/\s*\$0(?:\.0+)?/;
+
+export function isFreeModel(m: ModelInfo): boolean {
+  if (m.free !== undefined) return m.free;
+  const id = m.id.toLowerCase();
+  if (FREE_ID_PATTERNS.some((r) => r.test(id))) return true;
+  if (m.pricing && ZERO_PRICING.test(m.pricing.trim())) return true;
+  return false;
+}
+
 export function inferCapabilities(m: ModelInfo): ModelInfo {
   const id = m.id.toLowerCase();
   return {
     ...m,
     reasoning: m.reasoning ?? REASONING_PATTERNS.some((r) => r.test(id)),
     vision: m.vision ?? VISION_PATTERNS.some((r) => r.test(id)),
+    free: isFreeModel(m),
   };
 }
 

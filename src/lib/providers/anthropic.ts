@@ -1,5 +1,6 @@
 import type { ProviderAdapter } from "./ProviderAdapter";
 import { ensureOk, fetchVia, readSse } from "./http";
+import { ProviderError } from "../errors";
 import { inferCapabilities } from "../models/detect";
 
 /**
@@ -86,6 +87,13 @@ export const anthropicAdapter: ProviderAdapter = {
     await ensureOk(res);
 
     for await (const evt of readSse(res)) {
+      if (evt?.type === "error" || evt?.error) {
+        throw new ProviderError(
+          evt?.error?.message ?? "Anthropic stream error",
+          evt?.error?.type === "overloaded_error" ? 529 : undefined,
+          evt,
+        );
+      }
       const delta = evt?.delta;
       if (!delta) continue;
       if (delta.type === "thinking_delta" && typeof delta.thinking === "string") {

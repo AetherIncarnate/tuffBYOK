@@ -17,6 +17,12 @@ export interface Attachment {
 export type ErrorKind =
   | "auth"
   | "rate_limit"
+  | "insufficient_balance"
+  | "model_gone"
+  | "context_length"
+  | "content_filter"
+  | "overloaded"
+  | "timeout"
   | "bad_request"
   | "network"
   | "not_found"
@@ -79,6 +85,8 @@ export interface ModelInfo {
   pricing?: string;
   reasoning?: boolean;
   vision?: boolean;
+  /** zero-cost model (":free" suffix ids, $0 pricing, free tiers) */
+  free?: boolean;
 }
 
 /** A user-defined OpenAI-compatible endpoint (LiteLLM, Portkey, Cloudflare AI GW…) */

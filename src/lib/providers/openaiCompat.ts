@@ -1,6 +1,7 @@
 import type { ModelInfo } from "../types";
 import type { ChatCompletionRequest, ProviderAdapter, StreamChunk } from "./ProviderAdapter";
 import { ensureOk, fetchVia, readSse, ThinkSplitter } from "./http";
+import { ProviderError } from "../errors";
 import { inferCapabilities } from "../models/detect";
 
 /**
@@ -39,6 +40,10 @@ export const openAICompatAdapter: ProviderAdapter = {
           name: m.name ? String(m.name) : undefined,
           contextLength: m.context_length ?? m.contextLength ?? undefined,
           pricing,
+          free:
+            m.pricing?.prompt !== undefined && m.pricing?.completion !== undefined
+              ? Number(m.pricing.prompt) === 0 && Number(m.pricing.completion) === 0
+              : undefined,
         });
       })
       .filter((m) => m.id.length > 0)
@@ -94,6 +99,13 @@ export const openAICompatAdapter: ProviderAdapter = {
     await ensureOk(res);
 
     for await (const evt of readSse(res)) {
+      if (evt?.error) {
+        throw new ProviderError(
+          typeof evt.error === "string" ? evt.error : "Provider stream error",
+          evt.error?.code ? Number(evt.error.code) || undefined : undefined,
+          evt,
+        );
+      }
       const choice = evt?.choices?.[0];
       const delta = choice?.delta ?? {};
       const rawContent: string = typeof delta.content === "string" ? delta.content : "";

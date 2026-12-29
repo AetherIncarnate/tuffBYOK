@@ -32,6 +32,7 @@ export interface Settings {
   activeProviderId: string;
   activeModelId: string;
   modelCache: Record<string, ModelInfo[]>;
+  recentModels: Array<{ providerId: string; modelId: string }>;
   personas: Persona[];
   activePersonaId: string;
   theme: "dark" | "light";
@@ -69,6 +70,7 @@ const initialSettings: Settings = {
   activeProviderId: "openrouter",
   activeModelId: "anthropic/claude-sonnet-4",
   modelCache: {},
+  recentModels: [],
   personas: DEFAULT_PERSONAS,
   activePersonaId: "default",
   theme: "dark",
@@ -127,6 +129,7 @@ interface Actions {
   upsertPersona(p: Persona): void;
   deletePersona(id: string): void;
   fetchModels(providerId: string): Promise<ModelInfo[]>;
+  pushRecent(providerId: string, modelId: string): void;
   applyImportedSettings(s: unknown): void;
   wipeAll(): Promise<void>;
   refreshThreads(): Promise<void>;
@@ -459,6 +462,13 @@ export const useStore = create<Store>()(
         });
       },
 
+      pushRecent(providerId, modelId) {
+        const rest = get().recentModels.filter(
+          (r) => !(r.providerId === providerId && r.modelId === modelId),
+        );
+        set({ recentModels: [{ providerId, modelId }, ...rest].slice(0, 8) });
+      },
+
       async fetchModels(providerId) {
         const s = get();
         const provider = resolveProvider(providerId, s);
@@ -478,6 +488,7 @@ export const useStore = create<Store>()(
           activeProviderId: r.activeProviderId ?? "openrouter",
           activeModelId: r.activeModelId ?? "anthropic/claude-sonnet-4",
           modelCache: r.modelCache ?? {},
+          recentModels: r.recentModels ?? [],
           personas: r.personas?.length ? r.personas : DEFAULT_PERSONAS,
           activePersonaId: r.activePersonaId ?? "default",
           theme: r.theme ?? "dark",
@@ -509,6 +520,7 @@ export const useStore = create<Store>()(
         activeProviderId: state.activeProviderId,
         activeModelId: state.activeModelId,
         modelCache: state.modelCache,
+        recentModels: state.recentModels,
         personas: state.personas,
         activePersonaId: state.activePersonaId,
         theme: state.theme,

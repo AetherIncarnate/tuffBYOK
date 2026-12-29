@@ -166,6 +166,18 @@ export function Composer() {
                 submit();
               }
             }}
+            onPaste={(e) => {
+              const images = Array.from(e.clipboardData.files).filter((f) =>
+                f.type.startsWith("image/"),
+              );
+              if (images.length > 0) {
+                e.preventDefault();
+                void (async () => {
+                  const added = await Promise.all(images.map(fileToAttachment));
+                  setAttachments((prev) => [...prev, ...added]);
+                })();
+              }
+            }}
             rows={1}
             placeholder="Message…"
             className="max-h-[160px] w-full resize-none bg-transparent px-1 text-[15px] leading-6 text-zinc-100 outline-none placeholder:text-zinc-500"

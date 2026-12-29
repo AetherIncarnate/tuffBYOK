@@ -1,9 +1,10 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import {
   Brain,
+  Copy,
   Check,
   ChevronDown,
   Eye,
@@ -20,7 +21,7 @@ import { useStore } from "@/store/useStore";
 import { allProviderIds, getProviderDef, modelsForProvider, providerDisplayName, resolveProvider } from "@/lib/providers/registry";
 import type { ModelInfo } from "@/lib/types";
 import { BrandIcon } from "@/lib/icons/BrandIcon";
-import { detectFamily, formatContext, isFastModel } from "@/lib/models/detect";
+import { detectFamily, formatContext, isFreeModel, isFastModel } from "@/lib/models/detect";
 import { cn } from "@/lib/utils/cn";
 
 export function hasKeyFor(providerId: string, state: {
@@ -40,6 +41,11 @@ function CapIcons({ model }: { model?: ModelInfo }) {
   if (!model) return null;
   return (
     <span className="flex shrink-0 items-center gap-2 text-zinc-500">
+      {isFreeModel(model) && (
+        <span title="Free model" className="font-mono text-[10px] font-medium uppercase tracking-wide text-emerald-300">
+          Free
+        </span>
+      )}
       {model.reasoning && (
         <span title="Reasoning / thinking model" className="inline-flex items-center gap-1 text-[11px]">
           <Brain size={12} className="text-violet-300" />
@@ -63,6 +69,14 @@ function CapIcons({ model }: { model?: ModelInfo }) {
 }
 
 // ─── Model picker popover ────────────────────────────────────────────────────
+const ALL_SCOPE = "__all__";
+
+interface PickerEntry {
+  providerId: string;
+  model: ModelInfo;
+  key: string;
+}
+
 function ModelPicker() {
   const open = useStore((s) => s.modelPickerOpen);
   const setOpen = useStore((s) => s.setModelPickerOpen);
@@ -70,10 +84,31 @@ function ModelPicker() {
   const activeProviderId = useStore((s) => s.activeProviderId);
   const activeModelId = useStore((s) => s.activeModelId);
   const setActiveModel = useStore((s) => s.setActiveModel);
+  const pushRecent = useStore((s) => s.pushRecent);
   const fetchModels = useStore((s) => s.fetchModels);
   const modelCache = useStore((s) => s.modelCache);
   const apiKeys = useStore((s) => s.apiKeys);
   const customEndpoints = useStore((s) => s.customEndpoints);
+  const recentModels = useStore((s) => s.recentModels);
+
+  const [scope, setScope] = useState<string>(activeProviderId);
+  const [query, setQuery] = useState("");
+  const [freeOnly, setFreeOnly] = useState(false);
+  const [manualId, setManualId] = useState("");
+  const [syncing, setSyncing] = useState(false);
+  const [syncError, setSyncError] = useState<string | null>(null);
+  const [highlight, setHighlight] = useState(0);
+  const [copiedId, setCopiedId] = useState<string | null>(null);
+  const listRef = useRef<HTMLDivElement>(null);
+
+  // Reset scope/highlight each time the picker opens
+  useEffect(() => {
+    if (open) {
+      setScope(activeProviderId);
+      setQuery("");
+      setHighlight(0);
+    }
+  }, [open, activeProviderId]);
 
   useEffect(() => {
     if (!open) return;
@@ -84,30 +119,91 @@ function ModelPicker() {
     return () => window.removeEventListener("keydown", onKey);
   }, [open, setOpen]);
 
-  const [query, setQuery] = useState("");
-  const [manualId, setManualId] = useState("");
-  const [syncing, setSyncing] = useState(false);
-  const [syncError, setSyncError] = useState<string | null>(null);
-
   const providerIds = allProviderIds(useStore.getState());
-  const models = useMemo(
-    () => modelsForProvider(activeProviderId, modelCache),
-    [activeProviderId, modelCache],
-  );
-  const filtered = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    const list = q ? models.filter((mm) => mm.id.toLowerCase().includes(q) || mm.name?.toLowerCase().includes(q)) : models;
-    return list.slice(0, 80);
-  }, [models, query]);
+  const isAll = scope === ALL_SCOPE;
 
-  const resolved = resolveProvider(activeProviderId, useStore.getState());
-  const keyReady = hasKeyFor(activeProviderId, { apiKeys, customEndpoints });
+  const scopedEntries = useMemo<PickerEntry[]>(() => {
+    if (isAll) {
+      return providerIds.flatMap((pid) =>
+        modelsForProvider(pid, modelCache).map((model) => ({
+          providerId: pid,
+          model,
+          key: `${pid}:${model.id}`,
+        })),
+      );
+    }
+    return modelsForProvider(scope, modelCache).map((model) => ({
+      providerId: scope,
+      model,
+      key: `${scope}:${model.id}`,
+    }));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isAll, scope, modelCache, providerIds.join(",")]);
+
+  const freeCount = useMemo(
+    () => scopedEntries.filter((e) => isFreeModel(e.model)).length,
+    [scopedEntries],
+  );
+
+  const mainEntries = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    return scopedEntries.filter((e) => {
+      if (freeOnly && !isFreeModel(e.model)) return false;
+      if (!q) return true;
+      const providerName = providerDisplayName(e.providerId, useStore.getState()).toLowerCase();
+      return (
+        e.model.id.toLowerCase().includes(q) ||
+        e.model.name?.toLowerCase().includes(q) ||
+        providerName.includes(q)
+      );
+    });
+  }, [scopedEntries, query, freeOnly]);
+
+  const recentEntries = useMemo<PickerEntry[]>(() => {
+    if (query.trim() || freeOnly) return [];
+    const seen = new Set<string>();
+    const out: PickerEntry[] = [];
+    for (const r of recentModels) {
+      if (!isAll && r.providerId !== scope) continue;
+      if (seen.has(`${r.providerId}:${r.modelId}`)) continue;
+      seen.add(`${r.providerId}:${r.modelId}`);
+      const found = modelsForProvider(r.providerId, modelCache).find((m) => m.id === r.modelId);
+      if (found) out.push({ providerId: r.providerId, model: found, key: `recent:${r.providerId}:${r.modelId}` });
+      else out.push({ providerId: r.providerId, model: { id: r.modelId }, key: `recent:${r.providerId}:${r.modelId}` });
+    }
+    return out;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [recentModels, query, freeOnly, isAll, scope, modelCache]);
+
+  const flat = useMemo(() => [...recentEntries, ...mainEntries], [recentEntries, mainEntries]);
+
+  useEffect(() => {
+    setHighlight(0);
+  }, [query, scope, freeOnly]);
+
+  useEffect(() => {
+    listRef.current
+      ?.querySelector(`[data-flat-index="${highlight}"]`)
+      ?.scrollIntoView({ block: "nearest" });
+  }, [highlight]);
+
+  const keyReady = hasKeyFor(isAll ? activeProviderId : scope, { apiKeys, customEndpoints });
+  const resolvedScopeName = isAll ? "all providers" : (resolveProvider(scope, useStore.getState())?.name ?? scope);
 
   const sync = async () => {
     setSyncing(true);
     setSyncError(null);
     try {
-      await fetchModels(activeProviderId);
+      if (isAll) {
+        const ids = providerIds.filter((pid) => hasKeyFor(pid, { apiKeys, customEndpoints }));
+        if (ids.length === 0) throw new Error("No providers with a key configured — add a key in Settings first.");
+        const results = await Promise.allSettled(ids.map((id) => fetchModels(id)));
+        const ok = results.filter((r) => r.status === "fulfilled").length;
+        if (ok === 0) throw new Error("Sync failed for all providers — check keys/endpoints.");
+        if (ok < ids.length) setSyncError(`${ok}/${ids.length} providers synced — the rest failed (check keys).`);
+      } else {
+        await fetchModels(scope);
+      }
     } catch (e) {
       setSyncError(e instanceof Error ? e.message : "Sync failed. Check your key / endpoint.");
     } finally {
@@ -115,9 +211,62 @@ function ModelPicker() {
     }
   };
 
-  const choose = (modelId: string) => {
-    setActiveModel(activeProviderId, modelId);
+  const choose = (providerId: string, modelId: string) => {
+    setActiveModel(providerId, modelId);
+    pushRecent(providerId, modelId);
     setOpen(false);
+  };
+
+  const copyId = async (e: React.MouseEvent, modelId: string) => {
+    e.stopPropagation();
+    try {
+      await navigator.clipboard.writeText(modelId);
+      setCopiedId(modelId);
+      setTimeout(() => setCopiedId(null), 1400);
+    } catch {
+      /* clipboard unavailable */
+    }
+  };
+
+  const renderRow = (entry: PickerEntry, flatIndex: number) => {
+    const mod = entry.model;
+    const isActive = entry.providerId === activeProviderId && mod.id === activeModelId;
+    const isHighlighted = flatIndex === highlight;
+    return (
+      <button
+        key={entry.key}
+        data-flat-index={flatIndex}
+        onClick={() => choose(entry.providerId, mod.id)}
+        onMouseEnter={() => setHighlight(flatIndex)}
+        className={cn(
+          "flex w-full items-center gap-3 rounded-[10px] px-2.5 py-2 text-left transition",
+          isActive ? "bg-violet-500/[0.10]" : isHighlighted ? "bg-white/[0.05]" : "hover:bg-white/[0.04]",
+        )}
+      >
+        <BrandIcon family={detectFamily(mod.id)} size={20} modelId={mod.id} />
+        <span className="min-w-0 flex-1">
+          <span className="block truncate text-sm font-medium text-zinc-100">
+            {mod.name ?? mod.id}
+          </span>
+          <span className="block truncate text-[11px] text-zinc-500">
+            {isAll ? `${providerDisplayName(entry.providerId, useStore.getState())} · ` : ""}
+            {mod.id}
+            {mod.pricing ? ` · ${mod.pricing}` : ""}
+          </span>
+        </span>
+        <CapIcons model={mod} />
+        <span
+          role="button"
+          tabIndex={-1}
+          title="Copy model ID"
+          onClick={(e) => void copyId(e, mod.id)}
+          className="shrink-0 rounded-[6px] p-1 text-zinc-500 transition hover:bg-white/[0.08] hover:text-zinc-200"
+        >
+          {copiedId === mod.id ? <Check size={13} className="text-emerald-300" /> : <Copy size={13} />}
+        </span>
+        {isActive && <Check size={15} className="shrink-0 text-violet-300" />}
+      </button>
+    );
   };
 
   return (
@@ -130,25 +279,33 @@ function ModelPicker() {
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -4 }}
             transition={{ duration: 0.14 }}
-            className="glass-strong absolute left-0 top-[calc(100%+8px)] z-50 flex max-h-[min(70vh,560px)] w-[min(92vw,420px)] flex-col overflow-hidden rounded-[14px]"
+            className="glass-strong absolute left-0 top-[calc(100%+8px)] z-50 flex max-h-[min(72vh,580px)] w-[min(92vw,440px)] flex-col overflow-hidden rounded-[14px]"
           >
-            {/* Provider selector */}
+            {/* Scope selector */}
             <div className="border-b border-white/[0.06] p-3">
               <p className="mb-2 px-1 font-mono text-[10px] font-medium uppercase tracking-[0.14em] text-zinc-500">
                 Provider / Router
               </p>
               <div className="flex flex-wrap gap-1.5">
+                <button
+                  onClick={() => setScope(ALL_SCOPE)}
+                  className={cn(
+                    "inline-flex items-center gap-1.5 rounded-[8px] border px-2.5 py-1.5 text-xs transition",
+                    isAll
+                      ? "border-violet-400/30 bg-violet-500/[0.12] text-zinc-50"
+                      : "border-white/[0.08] bg-white/[0.03] text-zinc-400 hover:bg-white/[0.06] hover:text-zinc-200",
+                  )}
+                >
+                  All providers
+                </button>
                 {providerIds.map((pid) => {
                   const name = providerDisplayName(pid, useStore.getState());
                   const ready = hasKeyFor(pid, { apiKeys, customEndpoints });
-                  const isActive = pid === activeProviderId;
+                  const isActive = pid === scope;
                   return (
                     <button
                       key={pid}
-                      onClick={() => {
-                        const def = getProviderDef(pid)?.defaultModels[0];
-                        useStore.getState().setActiveModel(pid, def?.id ?? activeModelId);
-                      }}
+                      onClick={() => setScope(pid)}
                       className={cn(
                         "inline-flex items-center gap-1.5 rounded-[8px] border px-2.5 py-1.5 text-xs transition",
                         isActive
@@ -162,7 +319,7 @@ function ModelPicker() {
                   );
                 })}
               </div>
-              {!keyReady && (
+              {!isAll && !keyReady && (
                 <button
                   onClick={() => {
                     setOpen(false);
@@ -170,31 +327,60 @@ function ModelPicker() {
                   }}
                   className="mt-2.5 inline-flex items-center gap-1.5 text-xs text-amber-300 hover:text-amber-200"
                 >
-                  <KeyRound size={13} /> No key configured for {resolved?.name} — add one
+                  <KeyRound size={13} /> No key configured for {resolvedScopeName} — add one
                 </button>
               )}
             </div>
 
-            {/* Search + sync */}
+            {/* Search + free filter + sync */}
             <div className="flex items-center gap-2 border-b border-white/[0.06] px-3 py-2.5">
               <div className="glass-inset flex min-w-0 flex-1 items-center gap-2 rounded-[10px] px-3 py-2">
                 <Search size={14} className="shrink-0 text-zinc-500" />
                 <input
                   value={query}
                   onChange={(e) => setQuery(e.target.value)}
-                  placeholder={`Search ${models.length} models…`}
+                  onKeyDown={(e) => {
+                    if (e.key === "ArrowDown") {
+                      e.preventDefault();
+                      setHighlight((h) => Math.min(h + 1, Math.max(0, flat.length - 1)));
+                    } else if (e.key === "ArrowUp") {
+                      e.preventDefault();
+                      setHighlight((h) => Math.max(h - 1, 0));
+                    } else if (e.key === "Enter") {
+                      const entry = flat[highlight];
+                      if (entry) choose(entry.providerId, entry.model.id);
+                    }
+                  }}
+                  placeholder={
+                    isAll
+                      ? `Search ${scopedEntries.length} models across providers…`
+                      : `Search ${scopedEntries.length} models…`
+                  }
                   className="w-full bg-transparent text-sm outline-none placeholder:text-zinc-500"
                   autoFocus
                 />
               </div>
               <button
+                onClick={() => setFreeOnly((v) => !v)}
+                aria-pressed={freeOnly}
+                className={cn(
+                  "inline-flex shrink-0 items-center gap-1.5 rounded-[8px] border px-2.5 py-2 text-xs transition",
+                  freeOnly
+                    ? "border-emerald-300/30 bg-emerald-400/[0.12] text-emerald-200"
+                    : "border-white/[0.08] bg-white/[0.03] text-zinc-400 hover:bg-white/[0.07] hover:text-zinc-200",
+                )}
+                title="Show only free models"
+              >
+                Free{freeCount > 0 ? ` · ${freeCount}` : ""}
+              </button>
+              <button
                 onClick={() => void sync()}
                 disabled={syncing}
                 className="inline-flex shrink-0 items-center gap-1.5 rounded-[8px] border border-white/[0.08] bg-white/[0.03] px-2.5 py-2 text-xs text-zinc-300 transition hover:bg-white/[0.07] disabled:opacity-50"
-                title="Sync live model catalog"
+                title={isAll ? "Sync model catalogs for all keyed providers" : "Sync live model catalog"}
               >
                 {syncing ? <Loader2 size={13} className="animate-spin" /> : <RefreshCw size={13} />}
-                Sync
+                {isAll ? "Sync all" : "Sync"}
               </button>
             </div>
             {syncError && (
@@ -204,38 +390,23 @@ function ModelPicker() {
             )}
 
             {/* Model list */}
-            <div className="min-h-0 flex-1 overflow-y-auto p-1.5">
-              {filtered.length === 0 && (
+            <div ref={listRef} className="min-h-0 flex-1 overflow-y-auto p-1.5">
+              {flat.length === 0 && (
                 <p className="px-3 py-6 text-center text-sm text-zinc-500">
-                  No models loaded. Try Sync, or enter a model ID below.
+                  {freeOnly
+                    ? "No free models in this scope yet — hit Sync to load catalogs."
+                    : "No models match. Try Sync, clear the search, or enter a model ID below."}
                 </p>
               )}
-              {filtered.map((mod) => {
-                const isActive = mod.id === activeModelId;
-                return (
-                  <button
-                    key={mod.id}
-                    onClick={() => choose(mod.id)}
-                    className={cn(
-                      "flex w-full items-center gap-3 rounded-[10px] px-2.5 py-2 text-left transition",
-                      isActive ? "bg-violet-500/[0.10]" : "hover:bg-white/[0.04]",
-                    )}
-                  >
-                    <BrandIcon family={detectFamily(mod.id)} size={20} modelId={mod.id} />
-                    <span className="min-w-0 flex-1">
-                      <span className="block truncate text-sm font-medium text-zinc-100">
-                        {mod.name ?? mod.id}
-                      </span>
-                      <span className="block truncate text-[11px] text-zinc-500">
-                        {mod.id}
-                        {mod.pricing ? ` · ${mod.pricing}` : ""}
-                      </span>
-                    </span>
-                    <CapIcons model={mod} />
-                    {isActive && <Check size={15} className="shrink-0 text-violet-300" />}
-                  </button>
-                );
-              })}
+              {recentEntries.length > 0 && (
+                <>
+                  <p className="px-2.5 pb-1 pt-1.5 font-mono text-[10px] font-medium uppercase tracking-[0.14em] text-zinc-500">
+                    Recent
+                  </p>
+                  {recentEntries.map((entry, i) => renderRow(entry, i))}
+                </>
+              )}
+              {mainEntries.map((entry, i) => renderRow(entry, recentEntries.length + i))}
             </div>
 
             {/* Manual entry */}
@@ -244,13 +415,15 @@ function ModelPicker() {
                 value={manualId}
                 onChange={(e) => setManualId(e.target.value)}
                 onKeyDown={(e) => {
-                  if (e.key === "Enter" && manualId.trim()) choose(manualId.trim());
+                  if (e.key === "Enter" && manualId.trim()) {
+                    choose(isAll ? activeProviderId : scope, manualId.trim());
+                  }
                 }}
                 placeholder="Manual model ID e.g. anthropic/claude-3.7-sonnet"
                 className="glass-inset min-w-0 flex-1 rounded-[10px] px-3 py-2 font-mono text-xs outline-none placeholder:text-zinc-500"
               />
               <button
-                onClick={() => manualId.trim() && choose(manualId.trim())}
+                onClick={() => manualId.trim() && choose(isAll ? activeProviderId : scope, manualId.trim())}
                 disabled={!manualId.trim()}
                 className="shrink-0 rounded-[8px] bg-violet-600 px-3 py-2 text-xs font-medium text-white transition hover:bg-violet-500 disabled:opacity-40"
               >

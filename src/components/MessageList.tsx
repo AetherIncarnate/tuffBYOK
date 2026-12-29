@@ -13,20 +13,26 @@ import {
   ChevronDown,
   Copy,
   KeyRound,
+  PackageX,
   Pencil,
   RefreshCw,
   RotateCcw,
   TriangleAlert,
+  Wallet,
   WifiOff,
+  Clock,
   Gauge,
   FileWarning,
+  Scissors,
   ServerOff,
+  ShieldOff,
 } from "lucide-react";
 import type { ChatMessage, MessageError } from "@/lib/types";
 import { useStore } from "@/store/useStore";
 import { BrandIcon } from "@/lib/icons/BrandIcon";
 import { detectFamily } from "@/lib/models/detect";
 import { cn, formatMs } from "@/lib/utils/cn";
+import { getProviderDef } from "@/lib/providers/registry";
 
 // ─── Markdown ────────────────────────────────────────────────────────────────
 function CodeBlock({ children }: { children?: ReactNode }) {
@@ -175,6 +181,12 @@ function ThinkingBlock({ message, isStreaming }: { message: ChatMessage; isStrea
 const ERROR_ICONS: Record<MessageError["kind"], ReactNode> = {
   auth: <KeyRound size={18} />,
   rate_limit: <Gauge size={18} />,
+  insufficient_balance: <Wallet size={18} />,
+  model_gone: <PackageX size={18} />,
+  context_length: <Scissors size={18} />,
+  content_filter: <ShieldOff size={18} />,
+  overloaded: <Clock size={18} />,
+  timeout: <Clock size={18} />,
   bad_request: <FileWarning size={18} />,
   network: <WifiOff size={18} />,
   not_found: <FileWarning size={18} />,
@@ -186,6 +198,12 @@ const ERROR_ICONS: Record<MessageError["kind"], ReactNode> = {
 const ERROR_ACCENTS: Record<MessageError["kind"], string> = {
   auth: "border-red-400/25 text-red-300",
   rate_limit: "border-amber-400/25 text-amber-300",
+  insufficient_balance: "border-red-400/25 text-red-300",
+  model_gone: "border-amber-400/25 text-amber-300",
+  context_length: "border-amber-400/25 text-amber-300",
+  content_filter: "border-violet-400/25 text-violet-300",
+  overloaded: "border-amber-400/25 text-amber-300",
+  timeout: "border-amber-400/25 text-amber-300",
   bad_request: "border-amber-400/25 text-amber-300",
   network: "border-white/[0.14] text-zinc-300",
   not_found: "border-amber-400/25 text-amber-300",
@@ -209,7 +227,27 @@ function ErrorCallout({ message }: { message: ChatMessage }) {
   const setSettingsOpen = useStore((s) => s.setSettingsOpen);
   const retryMessage = useStore((s) => s.retryMessage);
   const setProxy = useStore((s) => s.setProxy);
+  const setModelPickerOpen = useStore((s) => s.setModelPickerOpen);
   const providerId = err.providerId;
+  const [copiedErr, setCopiedErr] = useState(false);
+  const providerDef = providerId ? getProviderDef(providerId) : undefined;
+  const billingUrl = providerDef?.keyHelpUrl ?? providerDef?.docsUrl;
+
+  const copyDetails = async () => {
+    try {
+      await navigator.clipboard.writeText(
+        JSON.stringify(
+          { title: err.title, kind: err.kind, status: err.status, code: err.code, providerId: err.providerId, modelId: err.modelId, message: err.message, upstream: err.raw ?? null },
+          null,
+          2,
+        ),
+      );
+      setCopiedErr(true);
+      setTimeout(() => setCopiedErr(false), 1500);
+    } catch {
+      /* clipboard unavailable */
+    }
+  };
 
   const enableProxyAndRetry = async () => {
     if (providerId) setProxy(providerId, true);
@@ -240,7 +278,29 @@ function ErrorCallout({ message }: { message: ChatMessage }) {
             >
               <RotateCcw size={13} /> {retryIn !== undefined && retryIn > 0 ? `Retry in ${retryIn}s` : "Retry"}
             </button>
-            {(err.kind === "auth" || err.kind === "rate_limit" || err.kind === "not_found") && (
+            {err.kind === "model_gone" && (
+              <button
+                onClick={() => setModelPickerOpen(true)}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-violet-300/25 bg-violet-400/10 px-3 py-1.5 text-xs font-medium text-violet-200 transition hover:bg-violet-400/20"
+              >
+                <PackageX size={13} /> Browse models
+              </button>
+            )}
+            {err.kind === "insufficient_balance" && billingUrl && (
+              <a
+                href={billingUrl}
+                target="_blank"
+                rel="noreferrer"
+                className="inline-flex items-center gap-1.5 rounded-lg border border-red-300/25 bg-red-400/10 px-3 py-1.5 text-xs font-medium text-red-200 transition hover:bg-red-400/20"
+              >
+                <Wallet size={13} /> Open provider billing/keys
+              </a>
+            )}
+            {(err.kind === "auth" ||
+              err.kind === "rate_limit" ||
+              err.kind === "not_found" ||
+              err.kind === "insufficient_balance" ||
+              err.kind === "model_gone") && (
               <button
                 onClick={() => setSettingsOpen(true, "providers")}
                 className="inline-flex items-center gap-1.5 rounded-lg border border-red-300/30 bg-red-400/10 px-3 py-1.5 text-xs font-medium text-red-200 transition hover:bg-red-400/20"
@@ -256,6 +316,13 @@ function ErrorCallout({ message }: { message: ChatMessage }) {
                 <WifiOff size={13} /> Enable CORS proxy &amp; retry
               </button>
             )}
+            <button
+              onClick={() => void copyDetails()}
+              className="inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs text-zinc-400 transition hover:bg-white/[0.06] hover:text-zinc-200"
+            >
+              {copiedErr ? <Check size={13} className="text-emerald-300" /> : <Copy size={13} />}
+              {copiedErr ? "Copied" : "Copy details"}
+            </button>
             <button
               onClick={() => setShowRaw((v) => !v)}
               className="inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs text-zinc-400 transition hover:bg-white/[0.06] hover:text-zinc-200"
