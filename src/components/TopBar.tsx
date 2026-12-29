@@ -21,6 +21,7 @@ import { useStore } from "@/store/useStore";
 import { allProviderIds, getProviderDef, modelsForProvider, providerDisplayName, resolveProvider } from "@/lib/providers/registry";
 import type { ModelInfo } from "@/lib/types";
 import { BrandIcon } from "@/lib/icons/BrandIcon";
+import { AuthButton } from "@/components/AuthButton";
 import { detectFamily, formatContext, isFreeModel, isFastModel, parseParamBillions } from "@/lib/models/detect";
 import { cn } from "@/lib/utils/cn";
 import { remoteContextFor, resolvePricing } from "@/lib/pricing";
@@ -698,6 +699,7 @@ export function TopBar() {
         >
           <KeyRound size={15} />
         </button>
+        <AuthButton />
         <button
           onClick={() => setTheme(theme === "dark" ? "light" : "dark")}
           className="glass flex h-9 w-9 items-center justify-center rounded-[10px] text-zinc-400 transition hover:text-zinc-100"

@@ -135,6 +135,17 @@ backup (PBKDF2 + AES-GCM, WebCrypto) before upload — recommended, since backup
 keys — and is required again to restore. Tokens stay on this device; Google tokens live in
 `sessionStorage`, OneDrive tokens (incl. refresh) in `localStorage` next to your API keys.
 
+### Supabase sign-in
+
+The header has a **Sign in** button (and Settings → **Account** shows the signed-in user). Sign-in is handled by [Supabase Auth](https://supabase.com) — Google, GitHub, or a magic email link. Sessions persist in the browser and auto-refresh; signing in does **not** sync chats or API keys anywhere (they stay on-device — see the storage split above).
+
+**One-time Supabase dashboard setup** (Authentication → URL Configuration):
+- Set **Site URL** to your deployment origin, e.g. `https://tuffbyok.vercel.app`
+- Add to **Redirect URLs**: `https://tuffbyok.vercel.app/**` and, for local dev, `http://localhost:3000/**`
+- Under **Providers**, enable Google/GitHub and paste in their OAuth client credentials to activate those buttons (magic links work as soon as the redirect URLs above are allowed)
+
+**Keys:** the browser uses the project's URL + *publishable* key (`NEXT_PUBLIC_SUPABASE_URL` / `NEXT_PUBLIC_SUPABASE_ANON_KEY`; baked-in defaults for this deployment live in `src/lib/supabase/client.ts`). The server route `GET /api/me` verifies the user's access token against the project's JWKS (`SUPABASE_JWKS_URL`) — no secret key required. If you ever add server-side admin operations, put the *secret* key in `SUPABASE_SECRET_KEY` (server-only env var, never `NEXT_PUBLIC_`, never committed).
+
 ## Client-side key security
 
 - Keys are stored **only** in `localStorage` on this device (`tuffbyok-settings`).
