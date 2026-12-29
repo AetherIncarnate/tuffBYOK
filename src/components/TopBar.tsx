@@ -186,7 +186,20 @@ function ModelPicker({ anchorRef }: { anchorRef: { current: HTMLDivElement | nul
     };
     measure();
     window.addEventListener("resize", measure);
-    return () => window.removeEventListener("resize", measure);
+    window.visualViewport?.addEventListener("resize", measure);
+    // Re-measure whenever the composer grows/shrinks (attachments,
+    // warnings, rotation) so the panel never ends up behind it.
+    const composerEl = document.getElementById("composer-bar");
+    const ro =
+      composerEl && typeof ResizeObserver !== "undefined"
+        ? new ResizeObserver(measure)
+        : null;
+    if (ro && composerEl) ro.observe(composerEl);
+    return () => {
+      window.removeEventListener("resize", measure);
+      window.visualViewport?.removeEventListener("resize", measure);
+      ro?.disconnect();
+    };
   }, [open, anchorRef]);
 
   // Reset scope/highlight each time the picker opens
@@ -411,7 +424,7 @@ function ModelPicker({ anchorRef }: { anchorRef: { current: HTMLDivElement | nul
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -4 }}
             transition={{ duration: 0.14 }}
-            className="glass-strong fixed left-2 right-2 top-16 z-50 flex max-h-[min(72dvh,640px)] flex-col overflow-hidden rounded-[14px]"
+            className="glass-strong fixed left-2 right-2 top-16 z-50 flex max-h-[min(72dvh,640px)] select-none flex-col overflow-hidden rounded-[14px] [-webkit-touch-callout:none]"
             style={
               pos
                 ? { left: pos.left, top: pos.top, width: pos.width, maxHeight: pos.maxHeight, right: "auto" }
@@ -596,7 +609,10 @@ function ModelPicker({ anchorRef }: { anchorRef: { current: HTMLDivElement | nul
             )}
 
             {/* Model list */}
-            <div ref={listRef} className="min-h-0 flex-1 overflow-y-auto p-1.5">
+            <div
+              ref={listRef}
+              className="min-h-0 flex-1 touch-pan-y overflow-y-auto overscroll-contain p-1.5 [-webkit-overflow-scrolling:touch]"
+            >
               {flat.length === 0 && (
                 <p className="px-3 py-6 text-center text-sm text-zinc-500">
                   {filtersActive

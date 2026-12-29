@@ -278,21 +278,19 @@ function SidebarFooter() {
             No keys connected yet. Add one to start chatting.
           </button>
         ) : (
-          <div className="flex flex-col gap-1">
-            {connected.slice(0, 5).map((p) => (
-              <button
-                key={p.id}
-                onClick={() => setSettingsOpen(true, "providers")}
-                className="flex items-center gap-2 rounded-[6px] px-1 py-0.5 text-left text-xs text-zinc-400 transition hover:text-zinc-100"
-              >
-                <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
-                {p.name}
-              </button>
-            ))}
-            {connected.length > 5 && (
-              <span className="px-1 text-[11px] text-zinc-600">+{connected.length - 5} more</span>
-            )}
-          </div>
+          <button
+            onClick={() => setSettingsOpen(true, "providers")}
+            title={connected.map((p) => p.name).join(", ")}
+            className="flex w-full items-center gap-2 rounded-[6px] px-1 text-left text-xs text-zinc-400 transition hover:text-zinc-100"
+          >
+            <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-emerald-400" />
+            <span className="min-w-0 flex-1 truncate">
+              {connected.map((p) => p.name).join(", ")}
+            </span>
+            <span className="shrink-0 text-[11px] text-zinc-600">
+              {connected.length} connected
+            </span>
+          </button>
         )}
 
         <div className="my-2.5 border-t border-white/[0.06]" />
