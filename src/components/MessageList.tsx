@@ -36,6 +36,7 @@ import { useStore } from "@/store/useStore";
 import { BrandIcon } from "@/lib/icons/BrandIcon";
 import { detectFamily } from "@/lib/models/detect";
 import { cn, formatMs } from "@/lib/utils/cn";
+import { formatTokenCount, formatUsd } from "@/lib/pricing";
 import { getProviderDef, resolveProvider } from "@/lib/providers/registry";
 
 // ─── Markdown ────────────────────────────────────────────────────────────────
@@ -620,6 +621,18 @@ function MessageBubble({ message, isLast }: { message: ChatMessage; isLast: bool
           <MediaGallery media={message.media} />
         )}
 
+        {isStreaming && (
+          <div className="mt-2 text-[11px] text-zinc-600">
+            Streaming · ~
+            {formatTokenCount(
+              Math.ceil(
+                ((message.content?.length ?? 0) + (message.reasoning?.length ?? 0)) / 4,
+              ),
+            )}{" "}
+            tok
+          </div>
+        )}
+
         {!isStreaming && !message.error && message.content && (
           <div className="mt-2 flex flex-wrap items-center gap-1">
             <SmallAction title="Copy response" onClick={() => void copyContent()}>
@@ -643,10 +656,17 @@ function MessageBubble({ message, isLast }: { message: ChatMessage; isLast: bool
             <span className="ml-2 text-[11px] text-zinc-600">
               {[
                 message.latencyMs !== undefined ? formatMs(message.latencyMs) : null,
-                message.tokens?.completion !== undefined
-                  ? `${message.tokens.completion} tok out`
+                message.costUsd !== undefined
+                  ? message.costUsd === 0
+                    ? "$0 · free"
+                    : `≈ ${formatUsd(message.costUsd)}${message.usageEstimated ? " (est. tok)" : ""}`
                   : null,
-                message.tokens?.prompt !== undefined ? `${message.tokens.prompt} tok in` : null,
+                message.tokens?.completion !== undefined
+                  ? `${formatTokenCount(message.tokens.completion)} tok out`
+                  : null,
+                message.tokens?.prompt !== undefined
+                  ? `${formatTokenCount(message.tokens.prompt)} tok in`
+                  : null,
                 message.thinkingMs !== undefined ? `thought ${formatMs(message.thinkingMs)}` : null,
               ]
                 .filter(Boolean)
@@ -696,6 +716,10 @@ export function MessageList() {
     setShowJump(false);
   };
 
+  const threadCostUsd = messages.reduce((n, m) => n + (m.costUsd ?? 0), 0);
+  const threadTokOut = messages.reduce((n, m) => n + (m.tokens?.completion ?? 0), 0);
+  const hasUsage = messages.some((m) => m.costUsd !== undefined || m.tokens !== undefined);
+
   return (
     <div className="relative min-h-0 flex-1">
       <div ref={scrollRef} onScroll={onScroll} className="absolute inset-0 overflow-y-auto">
@@ -703,6 +727,12 @@ export function MessageList() {
           {messages.map((m, i) => (
             <MessageBubble key={m.id} message={m} isLast={i === messages.length - 1} />
           ))}
+          {hasUsage && (
+            <div className="pb-2 text-center text-[11px] text-zinc-600">
+              This chat · {threadCostUsd > 0 ? `≈ ${formatUsd(threadCostUsd)}` : "$0"} ·{" "}
+              {formatTokenCount(threadTokOut)} tok out
+            </div>
+          )}
         </div>
       </div>
       <AnimatePresence>

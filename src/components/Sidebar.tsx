@@ -22,6 +22,7 @@ import { detectFamily } from "@/lib/models/detect";
 import { PROVIDERS } from "@/lib/providers/registry";
 import { hasKeyFor } from "./TopBar";
 import { storage } from "@/lib/storage/indexedDb";
+import { formatTokenCount, formatUsd } from "@/lib/pricing";
 import { cn, timeAgo } from "@/lib/utils/cn";
 
 function groupLabel(ts: number): string {
@@ -169,6 +170,8 @@ function SidebarFooter() {
 
   const connected = PROVIDERS.filter((p) => hasKeyFor(p.id, { apiKeys, customEndpoints }));
   const [storageLabel, setStorageLabel] = useState("IndexedDB · local");
+  const totalSpendUsd = useStore((s) => s.totalSpendUsd);
+  const totalCompletionTokens = useStore((s) => s.totalCompletionTokens);
   useEffect(() => {
     let alive = true;
     navigator.storage
@@ -235,6 +238,17 @@ function SidebarFooter() {
             <span>{threads.length} {threads.length === 1 ? "chat" : "chats"}</span>
             <span className="font-mono text-[10px] text-zinc-600">{storageLabel}</span>
           </div>
+          {totalSpendUsd > 0 && (
+            <div className="flex items-center justify-between">
+              <span>Estimated spend</span>
+              <span className="font-mono text-[10px] text-zinc-500">
+                ≈ {formatUsd(totalSpendUsd)}
+                {totalCompletionTokens > 0
+                  ? ` · ${formatTokenCount(totalCompletionTokens)} tok`
+                  : ""}
+              </span>
+            </div>
+          )}
         </div>
       </div>
 

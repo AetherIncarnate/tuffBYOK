@@ -25,6 +25,7 @@ import { classifyError } from "@/lib/errors";
 import type { WireMessage } from "@/lib/providers/ProviderAdapter";
 import { detectFamily, isFreeModel } from "@/lib/models/detect";
 import { parseBackup } from "@/lib/storage/backup";
+import { ensureRemotePricing, estimateCostUsd } from "@/lib/pricing";
 
 // ─── Persisted settings (localStorage via zustand/persist) ───────────────────
 export type CloudProvider = "google" | "onedrive";
@@ -51,6 +52,10 @@ export interface Settings {
   googleDriveClientId: string;
   microsoftClientId: string;
   cloudLastBackupAt: string | null;
+  /** Lifetime estimated-spend counters (see lib/pricing). */
+  totalSpendUsd: number;
+  totalPromptTokens: number;
+  totalCompletionTokens: number;
 }
 
 export const DEFAULT_PERSONAS: Persona[] = [
@@ -95,6 +100,9 @@ const initialSettings: Settings = {
   googleDriveClientId: "",
   microsoftClientId: "",
   cloudLastBackupAt: null,
+  totalSpendUsd: 0,
+  totalPromptTokens: 0,
+  totalCompletionTokens: 0,
 };
 
 
@@ -188,6 +196,22 @@ function sanitizePersistedSettings(raw: unknown): Settings {
     googleDriveClientId: typeof r.googleDriveClientId === "string" ? r.googleDriveClientId : "",
     microsoftClientId: typeof r.microsoftClientId === "string" ? r.microsoftClientId : "",
     cloudLastBackupAt: typeof r.cloudLastBackupAt === "string" ? r.cloudLastBackupAt : null,
+    totalSpendUsd:
+      typeof r.totalSpendUsd === "number" && Number.isFinite(r.totalSpendUsd) && r.totalSpendUsd >= 0
+        ? r.totalSpendUsd
+        : 0,
+    totalPromptTokens:
+      typeof r.totalPromptTokens === "number" &&
+      Number.isFinite(r.totalPromptTokens) &&
+      r.totalPromptTokens >= 0
+        ? Math.round(r.totalPromptTokens)
+        : 0,
+    totalCompletionTokens:
+      typeof r.totalCompletionTokens === "number" &&
+      Number.isFinite(r.totalCompletionTokens) &&
+      r.totalCompletionTokens >= 0
+        ? Math.round(r.totalCompletionTokens)
+        : 0,
   };
 }
 
@@ -244,6 +268,7 @@ interface Actions {
   setCloudSettings(
     patch: Partial<Pick<Settings, "cloudProvider" | "googleDriveClientId" | "microsoftClientId" | "cloudLastBackupAt">>,
   ): void;
+  resetSpend(): void;
   setActivePersona(id: string): void;
   upsertPersona(p: Persona): void;
   deletePersona(id: string): void;
@@ -272,6 +297,7 @@ export const useStore = create<Store>()(
       searchThreadIds: null,
 
       async boot() {
+        ensureRemotePricing(); // lazy models.dev pricing index; never blocks boot
         let threads: Thread[] = [];
         try {
           await storage.init();
@@ -622,6 +648,9 @@ export const useStore = create<Store>()(
       setCloudSettings(patch) {
         set(patch);
       },
+      resetSpend() {
+        set({ totalSpendUsd: 0, totalPromptTokens: 0, totalCompletionTokens: 0 });
+      },
       setTemperature(n) {
         set({ temperature: n });
       },
@@ -705,6 +734,24 @@ export const useStore = create<Store>()(
               : get().microsoftClientId,
           cloudLastBackupAt:
             typeof r.cloudLastBackupAt === "string" ? r.cloudLastBackupAt : get().cloudLastBackupAt,
+          totalSpendUsd:
+            typeof r.totalSpendUsd === "number" &&
+            Number.isFinite(r.totalSpendUsd) &&
+            r.totalSpendUsd >= 0
+              ? r.totalSpendUsd
+              : get().totalSpendUsd,
+          totalPromptTokens:
+            typeof r.totalPromptTokens === "number" &&
+            Number.isFinite(r.totalPromptTokens) &&
+            r.totalPromptTokens >= 0
+              ? Math.round(r.totalPromptTokens)
+              : get().totalPromptTokens,
+          totalCompletionTokens:
+            typeof r.totalCompletionTokens === "number" &&
+            Number.isFinite(r.totalCompletionTokens) &&
+            r.totalCompletionTokens >= 0
+              ? Math.round(r.totalCompletionTokens)
+              : get().totalCompletionTokens,
         });
       },
 
@@ -745,6 +792,9 @@ export const useStore = create<Store>()(
         googleDriveClientId: state.googleDriveClientId,
         microsoftClientId: state.microsoftClientId,
         cloudLastBackupAt: state.cloudLastBackupAt,
+        totalSpendUsd: state.totalSpendUsd,
+        totalPromptTokens: state.totalPromptTokens,
+        totalCompletionTokens: state.totalCompletionTokens,
       }),
     },
   ),
@@ -786,6 +836,7 @@ async function streamInto(threadId: string, assistantId: string) {
   let audioB64 = "";
   const startedAt = Date.now();
   let thinkingStartedAt: number | undefined;
+  let wasAborted = false;
   let lastFlush = 0;
   const current: ChatMessage = {
     id: assistantId,
@@ -842,6 +893,7 @@ async function streamInto(threadId: string, assistantId: string) {
     }
   } catch (err) {
     if (err instanceof DOMException && err.name === "AbortError") {
+      wasAborted = true;
       // User pressed stop: drop the placeholder rather than saving a stub.
       await storage.deleteMessage(assistantId);
       useStore.setState((st) => ({
@@ -870,15 +922,68 @@ async function streamInto(threadId: string, assistantId: string) {
       current.thinkingMs = Date.now() - thinkingStartedAt;
     }
     current.latencyMs = Date.now() - startedAt;
-    await storage.putMessage({ ...current });
-    // keep thread's model in sync
-    if (thread) {
-      await storage.putThread({
-        ...thread,
-        providerId: s.activeProviderId,
-        modelId: s.activeModelId,
-        updatedAt: Date.now(),
-      });
+    if (!wasAborted) {
+      // Token + cost accounting. Prefer provider-reported usage; estimate
+      // any missing side from text length (flagged via usageEstimated).
+      // Skipped for instant failures (auth/network) where nothing was
+      // produced and no usage was reported — no upstream spend occurred.
+      const providerReported =
+        current.tokens?.prompt !== undefined || current.tokens?.completion !== undefined;
+      const producedOutput =
+        (current.content?.length ?? 0) > 0 ||
+        (current.reasoning?.length ?? 0) > 0 ||
+        (current.media?.length ?? 0) > 0;
+      if (providerReported || producedOutput) {
+        let promptTokens = current.tokens?.prompt;
+        let completionTokens = current.tokens?.completion;
+        let estimated = false;
+        if (promptTokens === undefined) {
+          const promptChars =
+            wire.reduce((n, m) => n + (m.content?.length ?? 0), 0) +
+            (thread?.systemPrompt?.length ?? 0);
+          promptTokens = Math.ceil(promptChars / 4);
+          estimated = true;
+        }
+        if (completionTokens === undefined) {
+          completionTokens = Math.ceil(
+            ((current.content?.length ?? 0) + (current.reasoning?.length ?? 0)) / 4,
+          );
+          estimated = true;
+        }
+        current.tokens = { prompt: promptTokens, completion: completionTokens };
+        if (estimated) current.usageEstimated = true;
+        const catalogModel = modelsForProvider(s.activeProviderId, s.modelCache).find(
+          (m) => m.id === s.activeModelId,
+        );
+        const est = estimateCostUsd({
+          modelId: s.activeModelId,
+          providerId: s.activeProviderId,
+          model: catalogModel,
+          promptTokens: promptTokens ?? 0,
+          completionTokens: completionTokens ?? 0,
+        });
+        if (est.usd !== undefined) current.costUsd = est.usd;
+        patch({
+          tokens: current.tokens,
+          costUsd: current.costUsd,
+          usageEstimated: current.usageEstimated,
+        });
+        useStore.setState((st) => ({
+          totalSpendUsd: st.totalSpendUsd + (est.usd ?? 0),
+          totalPromptTokens: st.totalPromptTokens + (promptTokens ?? 0),
+          totalCompletionTokens: st.totalCompletionTokens + (completionTokens ?? 0),
+        }));
+      }
+      await storage.putMessage({ ...current });
+      // keep thread's model in sync
+      if (thread) {
+        await storage.putThread({
+          ...thread,
+          providerId: s.activeProviderId,
+          modelId: s.activeModelId,
+          updatedAt: Date.now(),
+        });
+      }
     }
     useStore.setState({ streamingMessageId: null });
     void useStore.getState().refreshThreads();

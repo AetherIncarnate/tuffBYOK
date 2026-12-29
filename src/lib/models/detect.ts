@@ -77,6 +77,7 @@ const ZERO_PRICING = /^\$0(?:\.0+)?\s*\/\s*\$0(?:\.0+)?/;
 export function isFreeModel(m: ModelInfo): boolean {
   if (!m || typeof m !== "object") return false;
   if (m.free !== undefined) return m.free;
+  if (m.priceInputPer1M === 0 && m.priceOutputPer1M === 0) return true;
   if (typeof m.id !== "string") return false;
   const id = m.id.toLowerCase();
   if (FREE_ID_PATTERNS.some((r) => r.test(id))) return true;

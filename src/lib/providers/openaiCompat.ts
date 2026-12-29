@@ -126,6 +126,15 @@ async function* streamImageGeneration(
       ? message.content.filter((part: any) => part?.type === "text").map((part: any) => part.text).join("")
       : "";
   if (text) yield { content: text };
+  const u = (json as any)?.usage;
+  if (u) {
+    yield {
+      usage: {
+        prompt: u.prompt_tokens ?? u.input_tokens,
+        completion: u.completion_tokens ?? u.output_tokens,
+      },
+    };
+  }
   if (!media.length && !text) {
     throw new ProviderError("Image model returned no image data", res.status, json);
   }
@@ -158,18 +167,28 @@ export const openAICompatAdapter: ProviderAdapter = {
         : [];
     return list
       .map((m): ModelInfo => {
+        // Catalog pricing is per-token (OpenRouter shape) — convert to
+        // numeric per-1M rates for cost math + a readable display string.
+        const priceInputPer1M =
+          m.pricing?.prompt !== undefined ? Number(m.pricing.prompt) * 1_000_000 : undefined;
+        const priceOutputPer1M =
+          m.pricing?.completion !== undefined
+            ? Number(m.pricing.completion) * 1_000_000
+            : undefined;
         const pricing =
-          m.pricing?.prompt !== undefined && m.pricing?.completion !== undefined
-            ? `$${Number(m.pricing.prompt).toFixed(4)}/$${Number(m.pricing.completion).toFixed(4)} per 1M`
+          priceInputPer1M !== undefined && priceOutputPer1M !== undefined
+            ? `$${priceInputPer1M.toFixed(2)}/$${priceOutputPer1M.toFixed(2)} per 1M`
             : undefined;
         return inferCapabilities({
           id: String(m.id ?? m.name ?? ""),
           name: m.name ? String(m.name) : undefined,
           contextLength: m.context_length ?? m.contextLength ?? undefined,
           pricing,
+          priceInputPer1M,
+          priceOutputPer1M,
           free:
-            m.pricing?.prompt !== undefined && m.pricing?.completion !== undefined
-              ? Number(m.pricing.prompt) === 0 && Number(m.pricing.completion) === 0
+            priceInputPer1M !== undefined && priceOutputPer1M !== undefined
+              ? priceInputPer1M === 0 && priceOutputPer1M === 0
               : undefined,
         });
       })
@@ -199,25 +218,48 @@ export const openAICompatAdapter: ProviderAdapter = {
     if (provider.id === "openrouter") {
       // Ask OpenRouter to surface reasoning tokens in `delta.reasoning`.
       body.reasoning = { enabled: !!req.thinkingEnabled };
-      body.stream_options = { include_usage: true };
+    }
+    // Ask for token usage in the final stream chunk (OpenAI requires the
+    // opt-in; most compat endpoints accept it). Skipped for loopback
+    // servers, and retried without it on a 400 for strict APIs.
+    const isLoopback = /localhost|127\.0\.0\.1|\[::1\]/.test(provider.baseUrl);
+    const includeUsage = !isLoopback;
+
+    const doFetch = async (withUsage: boolean): Promise<Response> => {
+      const payload = withUsage
+        ? { ...body, stream_options: { include_usage: true } }
+        : body;
+      const res = await fetchVia(
+        `${provider.baseUrl.replace(/\/$/, "")}/chat/completions`,
+        {
+          method: "POST",
+          headers: {
+            "content-type": "application/json",
+            ...(provider.apiKey ? { authorization: `Bearer ${provider.apiKey}` } : {}),
+            ...provider.extraHeaders,
+          },
+          body: JSON.stringify(payload),
+          signal: req.signal,
+        },
+        provider.useProxy,
+      );
+      await ensureOk(res);
+      return res;
+    };
+
+    let res: Response;
+    try {
+      res = await doFetch(includeUsage);
+    } catch (e) {
+      if (includeUsage && e instanceof ProviderError && e.status === 400) {
+        res = await doFetch(false);
+      } else {
+        throw e;
+      }
     }
 
-    const res = await fetchVia(
-      `${provider.baseUrl.replace(/\/$/, "")}/chat/completions`,
-      {
-        method: "POST",
-        headers: {
-          "content-type": "application/json",
-          ...(provider.apiKey ? { authorization: `Bearer ${provider.apiKey}` } : {}),
-          ...provider.extraHeaders,
-        },
-        body: JSON.stringify(body),
-        signal: req.signal,
-      },
-      provider.useProxy,
-    );
-    await ensureOk(res);
-
+    let sawStreamContent = false;
+    let usedMessageFallback = false;
     for await (const evt of readSse(res)) {
       if (evt?.error) {
         throw new ProviderError(
@@ -229,18 +271,38 @@ export const openAICompatAdapter: ProviderAdapter = {
       const choice = evt?.choices?.[0];
       const delta = choice?.delta ?? {};
       const rawContent: string = typeof delta.content === "string" ? delta.content : "";
+      if (rawContent) sawStreamContent = true;
+      // Non-streaming JSON shape (provider ignored `stream: true`): content
+      // arrives as choice.message instead of deltas — consume it exactly once.
+      let fallbackContent = "";
+      if (!sawStreamContent && !usedMessageFallback && choice?.message) {
+        const mc = choice.message.content;
+        if (typeof mc === "string") {
+          fallbackContent = mc;
+        } else if (Array.isArray(mc)) {
+          fallbackContent = mc
+            .filter((part: any) => part?.type === "text" && typeof part.text === "string")
+            .map((part: any) => part.text)
+            .join("");
+        }
+        if (fallbackContent) usedMessageFallback = true;
+      }
+      const effectiveRaw = fallbackContent || rawContent;
       // Dedicated reasoning fields (DeepSeek `reasoning_content`, OpenRouter `reasoning`)
       const fieldReasoning: string =
         (typeof delta.reasoning_content === "string" && delta.reasoning_content) ||
         (typeof delta.reasoning === "string" && delta.reasoning) ||
         "";
-      const split = splitter.push(rawContent);
+      const split = splitter.push(effectiveRaw);
       const media = [...extractMedia(delta), ...extractMedia(choice?.message)];
       const chunk: StreamChunk = {
         content: split.content || undefined,
         reasoning: (split.reasoning || fieldReasoning) || undefined,
         usage: evt?.usage
-          ? { prompt: evt.usage.prompt_tokens, completion: evt.usage.completion_tokens }
+          ? {
+              prompt: evt.usage.prompt_tokens ?? evt.usage.input_tokens,
+              completion: evt.usage.completion_tokens ?? evt.usage.output_tokens,
+            }
           : undefined,
       };
       if (media.length) chunk.media = media;

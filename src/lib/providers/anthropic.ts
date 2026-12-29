@@ -86,6 +86,8 @@ export const anthropicAdapter: ProviderAdapter = {
     );
     await ensureOk(res);
 
+    let inputTokens = 0;
+    let outputTokens = 0;
     for await (const evt of readSse(res)) {
       if (evt?.type === "error" || evt?.error) {
         throw new ProviderError(
@@ -93,6 +95,20 @@ export const anthropicAdapter: ProviderAdapter = {
           evt?.error?.type === "overloaded_error" ? 529 : undefined,
           evt,
         );
+      }
+      if (evt?.type === "message_start") {
+        const u = evt.message?.usage;
+        if (typeof u?.input_tokens === "number") inputTokens = u.input_tokens;
+        continue;
+      }
+      if (evt?.type === "message_delta") {
+        if (typeof evt.usage?.output_tokens === "number") {
+          outputTokens = evt.usage.output_tokens;
+        }
+        yield { usage: { prompt: inputTokens, completion: outputTokens } };
+      }
+      if (evt?.type === "message_stop") {
+        yield { usage: { prompt: inputTokens, completion: outputTokens } };
       }
       const delta = evt?.delta;
       if (!delta) continue;

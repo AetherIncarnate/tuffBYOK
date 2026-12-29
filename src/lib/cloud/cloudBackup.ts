@@ -61,6 +61,9 @@ export function buildSettingsSnapshot() {
     googleDriveClientId: s.googleDriveClientId,
     microsoftClientId: s.microsoftClientId,
     cloudLastBackupAt: s.cloudLastBackupAt,
+    totalSpendUsd: s.totalSpendUsd,
+    totalPromptTokens: s.totalPromptTokens,
+    totalCompletionTokens: s.totalCompletionTokens,
   };
 }
 
