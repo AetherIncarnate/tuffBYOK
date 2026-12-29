@@ -139,10 +139,17 @@ keys — and is required again to restore. Tokens stay on this device; Google to
 
 The header has a **Sign in** button (and Settings → **Account** shows the signed-in user). Sign-in is handled by [Supabase Auth](https://supabase.com) — Google, GitHub, or a magic email link. Sessions persist in the browser and auto-refresh; signing in does **not** sync chats or API keys anywhere (they stay on-device — see the storage split above).
 
-**One-time Supabase dashboard setup** (Authentication → URL Configuration):
-- Set **Site URL** to your deployment origin, e.g. `https://tuffbyok.vercel.app`
-- Add to **Redirect URLs**: `https://tuffbyok.vercel.app/**` and, for local dev, `http://localhost:3000/**`
-- Under **Providers**, enable Google/GitHub and paste in their OAuth client credentials to activate those buttons (magic links work as soon as the redirect URLs above are allowed)
+**One-time Supabase dashboard setup:**
+
+1. **Redirects (required for every sign-in method)** — Supabase dashboard → Authentication → URL Configuration:
+   - **Site URL**: `https://tuffbyok.vercel.app`
+   - **Redirect URLs**: add `https://tuffbyok.vercel.app/**` and (for local dev) `http://localhost:3000/**`, then Save.
+   Supabase only returns users to allowlisted URLs. Without this, magic links and OAuth fall back to the default `http://localhost:3000` and sign-in appears to error.
+2. **Magic links** then just work: request one from the app and open it promptly in the same browser. If no email arrives, check spam — Supabase's default sender rate-limits to a few emails per hour.
+3. **Google button** — Google Cloud Console → APIs & Services → Credentials → "Create credentials" → OAuth client ID (Web application) with authorized redirect URI `https://xfvhvdedxnrikolakdle.supabase.co/auth/v1/callback` (if Google asks you to configure a consent screen first: External, fill in an app name + your email, and add yourself as a test user). Paste the Client ID/Secret into Supabase → Authentication → Providers → Google → enable → Save.
+4. **GitHub button** — GitHub → Settings → Developer settings → OAuth Apps → New OAuth app: Homepage URL `https://tuffbyok.vercel.app`, Authorization callback URL `https://xfvhvdedxnrikolakdle.supabase.co/auth/v1/callback`. Paste the Client ID/Secret into Supabase → Providers → GitHub → enable → Save.
+
+Debug tip: Authentication → Users lists every account that has successfully signed in. No row there = the redirect step (1) is the problem; a row there but still signed out in the app = hard-refresh the app. Common errors: "provider is not enabled" (steps 3/4 unfinished), "Email link is invalid or has expired" (request a fresh link and open it right away).
 
 **Keys:** the browser uses the project's URL + *publishable* key (`NEXT_PUBLIC_SUPABASE_URL` / `NEXT_PUBLIC_SUPABASE_ANON_KEY`; baked-in defaults for this deployment live in `src/lib/supabase/client.ts`). The server route `GET /api/me` verifies the user's access token against the project's JWKS (`SUPABASE_JWKS_URL`) — no secret key required. If you ever add server-side admin operations, put the *secret* key in `SUPABASE_SECRET_KEY` (server-only env var, never `NEXT_PUBLIC_`, never committed).
 
