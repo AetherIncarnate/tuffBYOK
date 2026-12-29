@@ -2,13 +2,13 @@
 
 import { useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
-import { Brain, ImagePlus, KeyRound, Send, Square, X } from "lucide-react";
+import { ArrowUp, Brain, ImagePlus, KeyRound, Square, X } from "lucide-react";
 import { useStore } from "@/store/useStore";
 import { storage } from "@/lib/storage/indexedDb";
 import type { Attachment } from "@/lib/types";
 import { uid } from "@/lib/types";
 import { getProviderDef } from "@/lib/providers/registry";
-import { detectFamily, inferCapabilities } from "@/lib/models/detect";
+import { inferCapabilities } from "@/lib/models/detect";
 import { cn } from "@/lib/utils/cn";
 import { hasKeyFor } from "./TopBar";
 
@@ -48,12 +48,11 @@ export function Composer() {
   const providerDef = getProviderDef(activeProviderId);
   const needsKey = providerDef?.requiresKey;
 
-  // Auto-grow
   useEffect(() => {
     const el = textareaRef.current;
     if (!el) return;
     el.style.height = "auto";
-    el.style.height = `${Math.min(el.scrollHeight, 200)}px`;
+    el.style.height = `${Math.min(el.scrollHeight, 160)}px`;
   }, [text]);
 
   const onFiles = async (files: FileList | null) => {
@@ -70,11 +69,7 @@ export function Composer() {
     if (state.activeThreadId && persona) {
       const thread = state.threads.find((t) => t.id === state.activeThreadId);
       if (thread) {
-        await storage.putThread({
-          ...thread,
-          personaId,
-          systemPrompt: persona.systemPrompt,
-        });
+        await storage.putThread({ ...thread, personaId, systemPrompt: persona.systemPrompt });
         await refreshThreads();
         void state.selectThread(thread.id);
       }
@@ -91,42 +86,39 @@ export function Composer() {
     textareaRef.current?.focus();
   };
 
-  // Warn early if the selected model can't see images
   const modelInfo = inferCapabilities({ id: activeModelId });
   const visionWarning = attachments.length > 0 && !modelInfo.vision;
+  const canSend = (!!text.trim() || attachments.length > 0) && !isStreaming;
 
   return (
-    <div className="pointer-events-none sticky bottom-0 z-30 px-3 pb-4 pt-2 sm:px-5">
+    <div className="pointer-events-none sticky bottom-0 z-30 px-3 pb-3 pt-2 sm:px-4">
       <div className="pointer-events-auto mx-auto w-full max-w-3xl">
         <AnimatePresence>
           {attachments.length > 0 && (
             <motion.div
-              initial={{ opacity: 0, y: 6 }}
+              initial={{ opacity: 0, y: 4 }}
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0 }}
-              className="mb-2 flex flex-wrap gap-2"
+              className="mb-2 flex flex-wrap items-center gap-2"
             >
               {attachments.map((a) => (
-                <span
-                  key={a.id}
-                  className="glass-inset group relative overflow-hidden rounded-xl"
-                >
+                <span key={a.id} className="group relative overflow-hidden rounded-[10px] border border-white/[0.08]">
                   {a.dataUrl && (
                     // eslint-disable-next-line @next/next/no-img-element
-                    <img src={a.dataUrl} alt={a.name} className="h-14 w-14 object-cover" />
+                    <img src={a.dataUrl} alt={a.name} className="h-12 w-12 object-cover" />
                   )}
                   <button
                     onClick={() => setAttachments((prev) => prev.filter((x) => x.id !== a.id))}
-                    className="absolute right-1 top-1 rounded-md bg-black/60 p-0.5 text-white opacity-0 transition group-hover:opacity-100"
+                    className="absolute right-1 top-1 rounded-[6px] bg-black/65 p-0.5 text-white opacity-0 transition group-hover:opacity-100"
                     aria-label={`Remove ${a.name}`}
                   >
-                    <X size={12} />
+                    <X size={11} />
                   </button>
                 </span>
               ))}
               {visionWarning && (
-                <span className="self-center text-xs text-amber-300">
-                  “{activeModelId}” may not support images — the request could fail with HTTP 400.
+                <span className="text-xs text-amber-300">
+                  “{activeModelId}” may not support images — this could fail with HTTP 400.
                 </span>
               )}
             </motion.div>
@@ -136,82 +128,57 @@ export function Composer() {
         {!keyReady && needsKey && (
           <button
             onClick={() => setSettingsOpen(true, "providers")}
-            className="mb-2 inline-flex items-center gap-1.5 rounded-full border border-amber-300/25 bg-amber-400/10 px-3 py-1.5 text-xs text-amber-200 backdrop-blur transition hover:bg-amber-400/20"
+            className="mb-2 inline-flex items-center gap-1.5 rounded-[8px] border border-amber-300/20 bg-amber-400/[0.08] px-2.5 py-1.5 text-xs text-amber-200 transition hover:bg-amber-400/[0.14]"
           >
             <KeyRound size={12} /> Add an API key for this provider to start chatting
           </button>
         )}
 
-        <div className="glass-strong rounded-[26px] p-2 pl-2.5 transition-shadow focus-within:shadow-[0_8px_40px_rgba(99,102,241,0.25)]">
-          <div className="flex items-end gap-1.5">
-            <input
-              ref={fileRef}
-              type="file"
-              accept="image/*"
-              multiple
-              className="hidden"
-              onChange={(e) => {
-                void onFiles(e.target.files);
-                e.target.value = "";
-              }}
-            />
+        {/* Compact composer: input + integrated toolbar */}
+        <div className="glass-strong rounded-[14px] px-3 pb-2 pt-2.5 transition-colors focus-within:border-violet-400/25">
+          <input
+            ref={fileRef}
+            type="file"
+            accept="image/*"
+            multiple
+            className="hidden"
+            onChange={(e) => {
+              void onFiles(e.target.files);
+              e.target.value = "";
+            }}
+          />
+          <textarea
+            ref={textareaRef}
+            value={text}
+            onChange={(e) => setText(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" && !e.shiftKey) {
+                e.preventDefault();
+                submit();
+              }
+            }}
+            rows={1}
+            placeholder="Message…"
+            className="max-h-[160px] w-full resize-none bg-transparent px-1 text-[15px] leading-6 text-zinc-100 outline-none placeholder:text-zinc-500"
+          />
+
+          <div className="mt-1.5 flex items-center gap-1 border-t border-white/[0.06] pt-2">
             <button
               onClick={() => fileRef.current?.click()}
-              className="mb-1 flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-zinc-400 transition hover:bg-white/[0.08] hover:text-zinc-100"
+              className="flex h-7 w-7 items-center justify-center rounded-[8px] text-zinc-400 transition hover:bg-white/[0.06] hover:text-zinc-100"
               title="Attach image (vision models)"
             >
-              <ImagePlus size={18} />
+              <ImagePlus size={16} />
             </button>
 
-            <textarea
-              ref={textareaRef}
-              value={text}
-              onChange={(e) => setText(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === "Enter" && !e.shiftKey) {
-                  e.preventDefault();
-                  submit();
-                }
-              }}
-              rows={1}
-              placeholder="Message…  (Enter to send, Shift+Enter for a new line)"
-              className="max-h-[200px] min-w-0 flex-1 resize-none bg-transparent py-2 text-[15px] leading-6 text-zinc-100 outline-none placeholder:text-zinc-500"
-            />
-
-            {isStreaming ? (
-              <button
-                onClick={stop}
-                className="mb-1 flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-red-400/20 text-red-200 transition hover:bg-red-400/30"
-                title="Stop generating"
-              >
-                <Square size={15} fill="currentColor" />
-              </button>
-            ) : (
-              <button
-                onClick={submit}
-                disabled={!text.trim() && attachments.length === 0}
-                className={cn(
-                  "mb-1 flex h-9 w-9 shrink-0 items-center justify-center rounded-full transition",
-                  text.trim() || attachments.length
-                    ? "bg-gradient-to-br from-indigo-500 to-violet-500 text-white shadow-[0_4px_16px_rgba(99,102,241,0.5)] hover:brightness-110"
-                    : "bg-white/[0.06] text-zinc-500",
-                )}
-                title="Send"
-              >
-                <Send size={16} />
-              </button>
-            )}
-          </div>
-
-          <div className="mt-1 flex flex-wrap items-center gap-2 px-1.5 pb-0.5">
             <select
               value={activePersonaId}
               onChange={(e) => void applyPersona(e.target.value)}
-              className="cursor-pointer rounded-lg border border-white/10 bg-white/[0.05] px-2 py-1 text-[11px] text-zinc-300 outline-none hover:bg-white/[0.09]"
+              className="cursor-pointer rounded-[8px] bg-transparent px-1.5 py-1 text-xs text-zinc-400 outline-none transition hover:bg-white/[0.06] hover:text-zinc-200"
               title="System prompt / persona"
             >
               {personas.map((p) => (
-                <option key={p.id} value={p.id} className="bg-[#13151E]">
+                <option key={p.id} value={p.id} className="bg-[#141416]">
                   {p.name}
                 </option>
               ))}
@@ -220,19 +187,44 @@ export function Composer() {
             <button
               onClick={() => setThinkingEnabled(!thinkingEnabled)}
               className={cn(
-                "inline-flex items-center gap-1.5 rounded-lg border px-2 py-1 text-[11px] transition",
+                "inline-flex items-center gap-1.5 rounded-[8px] px-2 py-1 text-xs transition",
                 thinkingEnabled
-                  ? "border-violet-300/30 bg-violet-400/15 text-violet-200"
-                  : "border-white/10 bg-white/[0.04] text-zinc-500 hover:text-zinc-300",
+                  ? "bg-violet-500/[0.12] text-violet-200"
+                  : "text-zinc-500 hover:bg-white/[0.06] hover:text-zinc-300",
               )}
               title="Request reasoning / extended thinking where supported"
             >
-              <Brain size={12} /> Thinking {thinkingEnabled ? "on" : "off"}
+              <Brain size={13} /> Thinking
+              <span className={cn("h-1 w-1 rounded-full", thinkingEnabled ? "bg-violet-300" : "bg-zinc-600")} />
             </button>
 
-            <span className="ml-auto hidden text-[11px] text-zinc-600 sm:block">
-              {detectFamily(activeModelId)} · keys stay in this browser
+            <span className="ml-auto hidden pr-1 text-[11px] text-zinc-600 md:block">
+              Enter ↵ send · Shift+Enter newline
             </span>
+
+            {isStreaming ? (
+              <button
+                onClick={stop}
+                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[8px] bg-red-400/[0.12] text-red-200 transition hover:bg-red-400/[0.2]"
+                title="Stop generating"
+              >
+                <Square size={13} fill="currentColor" />
+              </button>
+            ) : (
+              <button
+                onClick={submit}
+                disabled={!canSend}
+                className={cn(
+                  "flex h-8 w-8 shrink-0 items-center justify-center rounded-[8px] transition",
+                  canSend
+                    ? "bg-violet-600 text-white hover:bg-violet-500"
+                    : "bg-white/[0.05] text-zinc-600",
+                )}
+                title="Send"
+              >
+                <ArrowUp size={16} strokeWidth={2.4} />
+              </button>
+            )}
           </div>
         </div>
       </div>

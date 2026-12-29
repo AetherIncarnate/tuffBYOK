@@ -17,10 +17,10 @@ import {
   Zap,
 } from "lucide-react";
 import { useStore } from "@/store/useStore";
-import { PROVIDERS, allProviderIds, getProviderDef, modelsForProvider, providerDisplayName, resolveProvider } from "@/lib/providers/registry";
+import { allProviderIds, getProviderDef, modelsForProvider, providerDisplayName, resolveProvider } from "@/lib/providers/registry";
 import type { ModelInfo } from "@/lib/types";
-import { BrandIcon, RouterBadge } from "@/lib/icons/BrandIcon";
-import { capabilityPills, detectFamily, formatContext, isFastModel } from "@/lib/models/detect";
+import { BrandIcon } from "@/lib/icons/BrandIcon";
+import { detectFamily, formatContext, isFastModel } from "@/lib/models/detect";
 import { cn } from "@/lib/utils/cn";
 
 export function hasKeyFor(providerId: string, state: {
@@ -35,37 +35,30 @@ export function hasKeyFor(providerId: string, state: {
   return !!state.apiKeys[providerId];
 }
 
-function ModelPills({ model }: { model?: ModelInfo }) {
+/** Restrained capability indicators for picker rows — small neutral glyphs, not rainbow pills. */
+function CapIcons({ model }: { model?: ModelInfo }) {
   if (!model) return null;
-  const pills = capabilityPills(model);
   return (
-    <>
+    <span className="flex shrink-0 items-center gap-2 text-zinc-500">
       {model.reasoning && (
-        <span className="inline-flex items-center gap-1 rounded-full border border-violet-300/25 bg-violet-400/10 px-2 py-0.5 text-[10px] font-medium text-violet-200">
-          <Brain size={10} /> Reasoning
+        <span title="Reasoning / thinking model" className="inline-flex items-center gap-1 text-[11px]">
+          <Brain size={12} className="text-violet-300" />
         </span>
       )}
       {model.vision && (
-        <span className="inline-flex items-center gap-1 rounded-full border border-cyan-300/25 bg-cyan-400/10 px-2 py-0.5 text-[10px] font-medium text-cyan-200">
-          <Eye size={10} /> Vision
+        <span title="Vision input" className="inline-flex items-center">
+          <Eye size={12} />
         </span>
       )}
-      {pills
-        .filter((p) => p !== "Reasoning" && p !== "Vision")
-        .map((p) => (
-          <span
-            key={p}
-            className="rounded-full border border-white/12 bg-white/[0.06] px-2 py-0.5 text-[10px] font-medium text-zinc-300"
-          >
-            {p}
-          </span>
-        ))}
       {isFastModel(model.id) && (
-        <span className="inline-flex items-center gap-1 rounded-full border border-amber-300/25 bg-amber-400/10 px-2 py-0.5 text-[10px] font-medium text-amber-200">
-          <Zap size={10} /> Fast
+        <span title="Fast / small model" className="inline-flex items-center">
+          <Zap size={12} />
         </span>
       )}
-    </>
+      {model.contextLength ? (
+        <span className="font-mono text-[10px] text-zinc-500">{formatContext(model.contextLength)}</span>
+      ) : null}
+    </span>
   );
 }
 
@@ -87,7 +80,6 @@ function ModelPicker() {
   const [syncing, setSyncing] = useState(false);
   const [syncError, setSyncError] = useState<string | null>(null);
 
-  const settings = { apiKeys, customEndpoints, proxyByProvider: useStore.getState().proxyByProvider };
   const providerIds = allProviderIds(useStore.getState());
   const models = useMemo(
     () => modelsForProvider(activeProviderId, modelCache),
@@ -125,15 +117,15 @@ function ModelPicker() {
         <>
           <div className="fixed inset-0 z-40" onClick={() => setOpen(false)} />
           <motion.div
-            initial={{ opacity: 0, y: -6, scale: 0.98 }}
-            animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: -6, scale: 0.98 }}
-            transition={{ duration: 0.16 }}
-            className="glass-strong absolute left-0 top-[calc(100%+10px)] z-50 flex max-h-[min(70vh,560px)] w-[min(92vw,440px)] flex-col overflow-hidden rounded-3xl"
+            initial={{ opacity: 0, y: -4 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -4 }}
+            transition={{ duration: 0.14 }}
+            className="glass-strong absolute left-0 top-[calc(100%+8px)] z-50 flex max-h-[min(70vh,560px)] w-[min(92vw,420px)] flex-col overflow-hidden rounded-[14px]"
           >
             {/* Provider selector */}
-            <div className="border-b border-white/[0.07] p-3">
-              <p className="mb-2 px-1 text-[11px] font-semibold uppercase tracking-wider text-zinc-500">
+            <div className="border-b border-white/[0.06] p-3">
+              <p className="mb-2 px-1 font-mono text-[10px] font-medium uppercase tracking-[0.14em] text-zinc-500">
                 Provider / Router
               </p>
               <div className="flex flex-wrap gap-1.5">
@@ -149,10 +141,10 @@ function ModelPicker() {
                         useStore.getState().setActiveModel(pid, def?.id ?? activeModelId);
                       }}
                       className={cn(
-                        "inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1.5 text-xs transition",
+                        "inline-flex items-center gap-1.5 rounded-[8px] border px-2.5 py-1.5 text-xs transition",
                         isActive
-                          ? "border-indigo-300/40 bg-indigo-400/15 text-indigo-100"
-                          : "border-white/10 bg-white/[0.04] text-zinc-300 hover:bg-white/[0.08]",
+                          ? "border-violet-400/30 bg-violet-500/[0.12] text-zinc-50"
+                          : "border-white/[0.08] bg-white/[0.03] text-zinc-400 hover:bg-white/[0.06] hover:text-zinc-200",
                       )}
                     >
                       <span className={cn("h-1.5 w-1.5 rounded-full", ready ? "bg-emerald-400" : "bg-amber-400")} />
@@ -175,8 +167,8 @@ function ModelPicker() {
             </div>
 
             {/* Search + sync */}
-            <div className="flex items-center gap-2 border-b border-white/[0.07] px-3 py-2.5">
-              <div className="glass-inset flex min-w-0 flex-1 items-center gap-2 rounded-xl px-3 py-2">
+            <div className="flex items-center gap-2 border-b border-white/[0.06] px-3 py-2.5">
+              <div className="glass-inset flex min-w-0 flex-1 items-center gap-2 rounded-[10px] px-3 py-2">
                 <Search size={14} className="shrink-0 text-zinc-500" />
                 <input
                   value={query}
@@ -189,7 +181,7 @@ function ModelPicker() {
               <button
                 onClick={() => void sync()}
                 disabled={syncing}
-                className="inline-flex shrink-0 items-center gap-1.5 rounded-xl border border-white/12 bg-white/[0.05] px-2.5 py-2 text-xs text-zinc-200 transition hover:bg-white/[0.1] disabled:opacity-50"
+                className="inline-flex shrink-0 items-center gap-1.5 rounded-[8px] border border-white/[0.08] bg-white/[0.03] px-2.5 py-2 text-xs text-zinc-300 transition hover:bg-white/[0.07] disabled:opacity-50"
                 title="Sync live model catalog"
               >
                 {syncing ? <Loader2 size={13} className="animate-spin" /> : <RefreshCw size={13} />}
@@ -197,13 +189,13 @@ function ModelPicker() {
               </button>
             </div>
             {syncError && (
-              <p className="border-b border-red-400/20 bg-red-400/[0.07] px-4 py-2 text-xs text-red-200">
+              <p className="border-b border-red-400/20 bg-red-400/[0.06] px-4 py-2 text-xs text-red-200">
                 {syncError}
               </p>
             )}
 
             {/* Model list */}
-            <div className="min-h-0 flex-1 overflow-y-auto p-2">
+            <div className="min-h-0 flex-1 overflow-y-auto p-1.5">
               {filtered.length === 0 && (
                 <p className="px-3 py-6 text-center text-sm text-zinc-500">
                   No models loaded. Try Sync, or enter a model ID below.
@@ -216,30 +208,29 @@ function ModelPicker() {
                     key={mod.id}
                     onClick={() => choose(mod.id)}
                     className={cn(
-                      "flex w-full items-center gap-3 rounded-2xl px-3 py-2.5 text-left transition",
-                      isActive ? "bg-indigo-400/[0.14]" : "hover:bg-white/[0.05]",
+                      "flex w-full items-center gap-3 rounded-[10px] px-2.5 py-2 text-left transition",
+                      isActive ? "bg-violet-500/[0.10]" : "hover:bg-white/[0.04]",
                     )}
                   >
-                    <BrandIcon family={detectFamily(mod.id)} size={19} />
+                    <BrandIcon family={detectFamily(mod.id)} size={20} />
                     <span className="min-w-0 flex-1">
                       <span className="block truncate text-sm font-medium text-zinc-100">
                         {mod.name ?? mod.id}
                       </span>
                       <span className="block truncate text-[11px] text-zinc-500">
                         {mod.id}
-                        {mod.contextLength ? ` · ${formatContext(mod.contextLength)}` : ""}
                         {mod.pricing ? ` · ${mod.pricing}` : ""}
                       </span>
                     </span>
-                    <ModelPills model={mod} />
-                    {isActive && <Check size={16} className="shrink-0 text-indigo-300" />}
+                    <CapIcons model={mod} />
+                    {isActive && <Check size={15} className="shrink-0 text-violet-300" />}
                   </button>
                 );
               })}
             </div>
 
             {/* Manual entry */}
-            <div className="flex items-center gap-2 border-t border-white/[0.07] p-3">
+            <div className="flex items-center gap-2 border-t border-white/[0.06] p-3">
               <input
                 value={manualId}
                 onChange={(e) => setManualId(e.target.value)}
@@ -247,12 +238,12 @@ function ModelPicker() {
                   if (e.key === "Enter" && manualId.trim()) choose(manualId.trim());
                 }}
                 placeholder="Manual model ID e.g. anthropic/claude-3.7-sonnet"
-                className="glass-inset min-w-0 flex-1 rounded-xl px-3 py-2 font-mono text-xs outline-none placeholder:text-zinc-500"
+                className="glass-inset min-w-0 flex-1 rounded-[10px] px-3 py-2 font-mono text-xs outline-none placeholder:text-zinc-500"
               />
               <button
                 onClick={() => manualId.trim() && choose(manualId.trim())}
                 disabled={!manualId.trim()}
-                className="shrink-0 rounded-xl bg-indigo-500 px-3 py-2 text-xs font-medium text-white transition hover:bg-indigo-400 disabled:opacity-40"
+                className="shrink-0 rounded-[8px] bg-violet-600 px-3 py-2 text-xs font-medium text-white transition hover:bg-violet-500 disabled:opacity-40"
               >
                 Use
               </button>
@@ -283,42 +274,39 @@ export function TopBar() {
   const activeModel = models.find((mm) => mm.id === activeModelId);
   const resolved = resolveProvider(activeProviderId, useStore.getState());
   const keyReady = hasKeyFor(activeProviderId, { apiKeys, customEndpoints });
-  const isRouter = resolved?.isRouter;
   const family = detectFamily(activeModelId);
 
   return (
-    <header className="pointer-events-none sticky top-0 z-30 flex items-start gap-2 px-3 pt-3 sm:px-5">
+    <header className="pointer-events-none sticky top-0 z-30 flex items-start gap-2 px-3 pt-3 sm:px-4">
       <div className="pointer-events-auto relative flex min-w-0 items-center gap-2">
         <button
           onClick={() => setSidebarOpen(!sidebarOpen)}
-          className="glass flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl text-zinc-300 transition hover:bg-white/[0.08]"
+          className="glass flex h-9 w-9 shrink-0 items-center justify-center rounded-[10px] text-zinc-400 transition hover:text-zinc-100"
           title="Toggle sidebar"
         >
-          <PanelLeft size={17} />
+          <PanelLeft size={16} />
         </button>
 
-        {/* Provider & model switcher pill */}
+        {/* Model switcher: model name is the primary element; provider is secondary */}
         <button
           onClick={() => setModelPickerOpen(!modelPickerOpen)}
-          className="glass flex max-w-[min(72vw,520px)] items-center gap-2.5 rounded-2xl py-2 pl-3 pr-2.5 text-left transition hover:bg-white/[0.07]"
+          className="glass flex max-w-[min(70vw,420px)] items-center gap-2.5 rounded-[10px] py-1.5 pl-2.5 pr-2 text-left transition hover:border-white/[0.12]"
         >
           <BrandIcon family={family} size={20} />
-          <span className="min-w-0">
+          <span className="min-w-0 leading-tight">
             <span className="flex items-center gap-2">
-              <span className="truncate text-sm font-semibold text-zinc-50">
+              <span className="truncate text-sm font-medium tracking-tight text-zinc-50">
                 {activeModel?.name ?? activeModelId}
               </span>
               <span className={cn("h-1.5 w-1.5 shrink-0 rounded-full", keyReady ? "bg-emerald-400" : "bg-amber-400")} title={keyReady ? "Key configured" : "No key configured"} />
             </span>
             <span className="block truncate text-[11px] text-zinc-500">
-              {resolved?.name} · {activeModelId}
+              {resolved?.name}
+              {resolved?.isRouter ? " · router" : ""}
+              {activeModel?.contextLength ? ` · ${formatContext(activeModel.contextLength)}` : ""}
             </span>
           </span>
-          <span className="hidden shrink-0 items-center gap-1.5 md:flex">
-            <ModelPills model={activeModel} />
-            {isRouter && <RouterBadge label={resolved?.name ?? "Router"} />}
-          </span>
-          <ChevronDown size={16} className={cn("shrink-0 text-zinc-400 transition-transform", modelPickerOpen && "rotate-180")} />
+          <ChevronDown size={15} className={cn("shrink-0 text-zinc-500 transition-transform", modelPickerOpen && "rotate-180")} />
         </button>
 
         <ModelPicker />
@@ -327,25 +315,25 @@ export function TopBar() {
       <div className="pointer-events-auto ml-auto flex items-center gap-2">
         <button
           onClick={() => setSettingsOpen(true, "providers")}
-          className="glass hidden items-center gap-2 rounded-2xl px-3.5 py-2.5 text-[13px] font-medium text-zinc-200 transition hover:bg-white/[0.07] sm:inline-flex"
+          className="glass hidden items-center gap-2 rounded-[10px] px-3 py-2 text-[13px] text-zinc-300 transition hover:text-zinc-50 sm:inline-flex"
         >
-          <KeyRound size={15} className="text-amber-300" />
-          API Keys &amp; Routers
+          <KeyRound size={14} className="text-zinc-400" />
+          API Keys
           <span className={cn("h-1.5 w-1.5 rounded-full", keyReady ? "bg-emerald-400" : "bg-amber-400")} />
         </button>
         <button
           onClick={() => setSettingsOpen(true, "providers")}
-          className="glass flex h-10 w-10 items-center justify-center rounded-2xl text-zinc-300 sm:hidden"
+          className="glass flex h-9 w-9 items-center justify-center rounded-[10px] text-zinc-300 sm:hidden"
           aria-label="API keys and settings"
         >
-          <KeyRound size={16} className="text-amber-300" />
+          <KeyRound size={15} />
         </button>
         <button
           onClick={() => setTheme(theme === "dark" ? "light" : "dark")}
-          className="glass flex h-10 w-10 items-center justify-center rounded-2xl text-zinc-300 transition hover:bg-white/[0.08]"
+          className="glass flex h-9 w-9 items-center justify-center rounded-[10px] text-zinc-400 transition hover:text-zinc-100"
           title={theme === "dark" ? "Light mode" : "Dark mode"}
         >
-          {theme === "dark" ? <Sun size={17} /> : <Moon size={17} />}
+          {theme === "dark" ? <Sun size={16} /> : <Moon size={16} />}
         </button>
       </div>
     </header>

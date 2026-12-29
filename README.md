@@ -16,6 +16,20 @@ Open the app, click **API Keys & Routers** (top-right pill), paste a key (e.g. a
 [OpenRouter](https://openrouter.ai/keys) key), pick a model from the top-bar switcher,
 and start chatting. `⌘K` / `Ctrl+K` starts a new chat; `⌘\` toggles the sidebar.
 
+### Provider logos (Logo.dev)
+
+Brand logos are loaded from the [Logo.dev](https://logo.dev) CDN by domain
+(`https://img.logo.dev/{domain}?token=…`), theme-aware for dark/light mode.
+Grab a free publishable key from logo.dev and set it as an environment variable
+(locally in `.env.local`, or in Vercel → Settings → Environment Variables):
+
+```bash
+NEXT_PUBLIC_LOGO_DEV_TOKEN=pk_xxxxxxxxxxxx
+```
+
+Without a token (or if a logo is missing), the UI shows neutral monogram tiles
+instead of logos — everything else works the same.
+
 ## Deploy to Vercel (1-click)
 
 This is a standard Next.js App Router project — zero-config deploy:
@@ -32,8 +46,7 @@ Your keys and chats are **never** stored on Vercel — they live in the visitor'
 - **Frosted glass UI** — deep obsidian canvas, ambient mesh gradients, glass sidebar,
   floating header pill, model popover, settings modal, thinking cards and composer.
   Dark and light themes (top-right toggle).
-- **Provider & model switcher** — brand icon + router badge, capability pills
-  (Reasoning / Vision / Fast / context), connection-status dot, live catalog sync,
+- **Provider & model switcher** — real Logo.dev brand logo, provider as secondary text, connection-status dot, live catalog sync,
   search, and manual model-ID entry. Routed models show their *family* icon
   (e.g. Claude's asterisk for `anthropic/claude-3.7-sonnet` via OpenRouter).
 - **Routers first-class** — OpenRouter live catalog (pricing + context badges);
@@ -84,7 +97,7 @@ src/
   lib/
     storage/      StorageAdapter interface + IndexedDB (Dexie) impl + backup helpers
     providers/    ProviderAdapter interface · registry · OpenAI-compat / Anthropic / Gemini adapters
-    icons/        BrandIcon (family marks + router badge)
+    icons/        BrandIcon (Logo.dev CDN logos by domain + monogram fallback)
     models/       family detection + capability inference
     errors.ts     HTTP/CORS classification → structured MessageError
     types.ts      Thread · ChatMessage · Provider · Persona …

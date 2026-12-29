@@ -22,7 +22,7 @@ import {
 } from "lucide-react";
 import type { ChatMessage, MessageError } from "@/lib/types";
 import { useStore } from "@/store/useStore";
-import { BrandIcon, RouterBadge } from "@/lib/icons/BrandIcon";
+import { BrandIcon } from "@/lib/icons/BrandIcon";
 import { detectFamily } from "@/lib/models/detect";
 import { cn, formatMs } from "@/lib/utils/cn";
 
@@ -41,7 +41,7 @@ function CodeBlock({ children }: { children?: ReactNode }) {
     }
   };
   return (
-    <div ref={ref} className="group/code relative my-4 overflow-hidden rounded-xl border border-white/10 bg-black/40">
+    <div ref={ref} className="group/code relative my-4 overflow-hidden rounded-[10px] border border-white/10 bg-black/40">
       <button
         onClick={copy}
         className="absolute right-2 top-2 z-10 inline-flex items-center gap-1 rounded-lg border border-white/10 bg-white/[0.06] px-2 py-1 text-[11px] text-zinc-300 opacity-0 backdrop-blur transition hover:bg-white/[0.12] group-hover/code:opacity-100"
@@ -110,7 +110,7 @@ function ThinkingBlock({ message, isStreaming }: { message: ChatMessage; isStrea
     : message.thinkingMs;
 
   return (
-    <div className="glass-inset mb-3 overflow-hidden rounded-2xl">
+    <div className="glass-inset mb-3 overflow-hidden rounded-[14px]">
       <button
         onClick={() => setManual(!open)}
         className="flex w-full items-center gap-2.5 px-4 py-2.5 text-left text-[13px] text-zinc-300 transition hover:bg-white/[0.03]"
@@ -164,9 +164,9 @@ const ERROR_ICONS: Record<MessageError["kind"], ReactNode> = {
 const ERROR_ACCENTS: Record<MessageError["kind"], string> = {
   auth: "border-red-400/25 text-red-300",
   rate_limit: "border-amber-400/25 text-amber-300",
-  bad_request: "border-orange-400/25 text-orange-300",
-  network: "border-sky-400/25 text-sky-300",
-  not_found: "border-orange-400/25 text-orange-300",
+  bad_request: "border-amber-400/25 text-amber-300",
+  network: "border-white/[0.14] text-zinc-300",
+  not_found: "border-amber-400/25 text-amber-300",
   server: "border-red-400/25 text-red-300",
   aborted: "border-white/15 text-zinc-300",
   unknown: "border-red-400/25 text-red-300",
@@ -186,7 +186,7 @@ function ErrorCallout({ message }: { message: ChatMessage }) {
   };
 
   return (
-    <div className={cn("rounded-2xl border bg-red-500/[0.05] p-4 backdrop-blur-xl", ERROR_ACCENTS[err.kind])}>
+    <div className={cn("rounded-[14px] border bg-red-500/[0.05] p-4 backdrop-blur-xl", ERROR_ACCENTS[err.kind])}>
       <div className="flex items-start gap-3">
         <div className="mt-0.5 shrink-0">{ERROR_ICONS[err.kind]}</div>
         <div className="min-w-0 flex-1">
@@ -219,7 +219,7 @@ function ErrorCallout({ message }: { message: ChatMessage }) {
             {err.looksLikeCors && providerId && (
               <button
                 onClick={() => void enableProxyAndRetry()}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-sky-300/30 bg-sky-400/10 px-3 py-1.5 text-xs font-medium text-sky-200 transition hover:bg-sky-400/20"
+                className="inline-flex items-center gap-1.5 rounded-lg border border-violet-300/25 bg-violet-400/10 px-3 py-1.5 text-xs font-medium text-violet-200 transition hover:bg-violet-400/20"
               >
                 <WifiOff size={13} /> Enable CORS proxy &amp; retry
               </button>
@@ -239,7 +239,7 @@ function ErrorCallout({ message }: { message: ChatMessage }) {
                 initial={{ height: 0, opacity: 0 }}
                 animate={{ height: "auto", opacity: 1 }}
                 exit={{ height: 0, opacity: 0 }}
-                className="mt-3 overflow-x-auto rounded-xl border border-white/[0.08] bg-black/50 p-3 font-mono text-[11px] leading-5 text-zinc-400"
+                className="mt-3 overflow-x-auto rounded-[10px] border border-white/[0.08] bg-black/50 p-3 font-mono text-[11px] leading-5 text-zinc-400"
               >
                 {JSON.stringify(
                   {
@@ -327,7 +327,7 @@ function MessageBubble({ message, isLast }: { message: ChatMessage; isLast: bool
                     key={a.id}
                     src={a.dataUrl}
                     alt={a.name}
-                    className="max-h-44 rounded-xl border border-white/10 object-cover"
+                    className="max-h-44 rounded-[10px] border border-white/10 object-cover"
                   />
                 ) : (
                   <span
@@ -341,7 +341,7 @@ function MessageBubble({ message, isLast }: { message: ChatMessage; isLast: bool
             </div>
           )}
           {editing ? (
-            <div className="glass-strong w-[420px] max-w-[80vw] rounded-2xl p-3">
+            <div className="glass-strong w-[420px] max-w-[80vw] rounded-[14px] p-3">
               <textarea
                 value={draft}
                 onChange={(e) => setDraft(e.target.value)}
@@ -361,14 +361,14 @@ function MessageBubble({ message, isLast }: { message: ChatMessage; isLast: bool
                     setEditing(false);
                     void editAndBranch(message.id, draft);
                   }}
-                  className="rounded-lg bg-indigo-500 px-3 py-1.5 text-xs font-medium text-white hover:bg-indigo-400"
+                  className="rounded-lg bg-violet-500 px-3 py-1.5 text-xs font-medium text-white hover:bg-violet-400"
                 >
                   Edit &amp; branch
                 </button>
               </div>
             </div>
           ) : (
-            <div className="glass rounded-2xl rounded-br-lg px-4 py-3">
+            <div className="glass rounded-[14px] rounded-br-lg px-4 py-3">
               <p className="whitespace-pre-wrap text-[15px] leading-7 text-zinc-100">{message.content}</p>
             </div>
           )}
@@ -395,7 +395,7 @@ function MessageBubble({ message, isLast }: { message: ChatMessage; isLast: bool
       animate={{ opacity: 1, y: 0 }}
       className="group flex gap-3.5"
     >
-      <div className="glass-inset flex h-9 w-9 shrink-0 items-center justify-center rounded-xl">
+      <div className="glass-inset flex h-9 w-9 shrink-0 items-center justify-center rounded-[10px]">
         <BrandIcon family={family} size={19} />
       </div>
       <div className="min-w-0 flex-1">
@@ -403,14 +403,10 @@ function MessageBubble({ message, isLast }: { message: ChatMessage; isLast: bool
           <span className="text-[13px] font-medium text-zinc-200">
             {message.modelId ?? "Assistant"}
           </span>
-          {isRouterProvider && message.providerId && (
-            <RouterBadge
-              label={
-                message.providerId === "openrouter"
-                  ? "OpenRouter"
-                  : "Router"
-              }
-            />
+          {isRouterProvider && message.providerId && !message.error && (
+            <span className="text-[11px] text-zinc-600">
+              via {message.providerId === "openrouter" ? "OpenRouter" : "router"}
+            </span>
           )}
           {message.error && (
             <button

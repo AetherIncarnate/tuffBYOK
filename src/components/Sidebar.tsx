@@ -3,12 +3,12 @@
 import { useMemo, useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import {
+  MessageSquareDashed,
   Pin,
   PinOff,
   Plus,
   Search,
   Settings as SettingsIcon,
-  Sparkles,
   Trash2,
   X,
 } from "lucide-react";
@@ -16,6 +16,8 @@ import { useStore } from "@/store/useStore";
 import type { Thread } from "@/lib/types";
 import { BrandIcon } from "@/lib/icons/BrandIcon";
 import { detectFamily } from "@/lib/models/detect";
+import { PROVIDERS } from "@/lib/providers/registry";
+import { hasKeyFor } from "./TopBar";
 import { cn, timeAgo } from "@/lib/utils/cn";
 
 function groupLabel(ts: number): string {
@@ -41,14 +43,14 @@ function ThreadRow({ thread }: { thread: Thread }) {
   return (
     <div
       className={cn(
-        "group relative flex cursor-pointer items-center gap-2.5 rounded-xl px-2.5 py-2 transition",
+        "group relative flex cursor-pointer items-center gap-2.5 rounded-[10px] px-2.5 py-2 transition",
         active
-          ? "border border-white/[0.08] bg-white/[0.08]"
-          : "border border-transparent hover:bg-white/[0.045]",
+          ? "border border-white/[0.07] bg-white/[0.06]"
+          : "border border-transparent hover:bg-white/[0.035]",
       )}
       onClick={() => void selectThread(thread.id)}
     >
-      <BrandIcon family={detectFamily(thread.modelId)} size={15} className="opacity-80" />
+      <BrandIcon family={detectFamily(thread.modelId)} size={16} />
       <div className="min-w-0 flex-1">
         <p className="truncate text-[13px] font-medium text-zinc-200">{thread.title}</p>
         <p className="truncate text-[11px] text-zinc-500">
@@ -62,7 +64,7 @@ function ThreadRow({ thread }: { thread: Thread }) {
             e.stopPropagation();
             void togglePin(thread.id);
           }}
-          className="rounded-md p-1.5 text-zinc-400 hover:bg-white/[0.08] hover:text-zinc-100"
+          className="rounded-[6px] p-1.5 text-zinc-400 hover:bg-white/[0.07] hover:text-zinc-100"
         >
           {thread.pinned ? <PinOff size={13} /> : <Pin size={13} />}
         </button>
@@ -75,18 +77,86 @@ function ThreadRow({ thread }: { thread: Thread }) {
           }}
           onBlur={() => setConfirmDelete(false)}
           className={cn(
-            "rounded-md p-1.5 hover:bg-red-400/15 hover:text-red-300",
-            confirmDelete ? "bg-red-400/15 text-red-300 opacity-100" : "text-zinc-400",
+            "rounded-[6px] p-1.5 hover:bg-red-400/10 hover:text-red-300",
+            confirmDelete ? "bg-red-400/10 text-red-300 opacity-100" : "text-zinc-400",
           )}
         >
           <Trash2 size={13} />
         </button>
       </div>
       {confirmDelete && (
-        <span className="absolute -top-2 right-2 rounded-md bg-red-500 px-1.5 py-0.5 text-[10px] font-medium text-white">
+        <span className="absolute -top-2 right-2 rounded-[6px] bg-red-500 px-1.5 py-0.5 text-[10px] font-medium text-white">
           Click again to delete
         </span>
       )}
+    </div>
+  );
+}
+
+function SidebarFooter() {
+  const threads = useStore((s) => s.threads);
+  const apiKeys = useStore((s) => s.apiKeys);
+  const customEndpoints = useStore((s) => s.customEndpoints);
+  const setSettingsOpen = useStore((s) => s.setSettingsOpen);
+
+  const connected = PROVIDERS.filter((p) => hasKeyFor(p.id, { apiKeys, customEndpoints }));
+
+  return (
+    <div className="shrink-0">
+      <div className="glass-inset rounded-[14px] px-3 py-3">
+        <p className="mb-2 font-mono text-[10px] font-medium uppercase tracking-[0.14em] text-zinc-500">
+          Providers
+        </p>
+        {connected.length === 0 ? (
+          <button
+            onClick={() => setSettingsOpen(true, "providers")}
+            className="text-xs leading-5 text-zinc-500 transition hover:text-zinc-300"
+          >
+            No keys connected yet. Add one to start chatting.
+          </button>
+        ) : (
+          <div className="flex flex-col gap-1">
+            {connected.slice(0, 5).map((p) => (
+              <button
+                key={p.id}
+                onClick={() => setSettingsOpen(true, "providers")}
+                className="flex items-center gap-2 rounded-[6px] px-1 py-0.5 text-left text-xs text-zinc-400 transition hover:text-zinc-100"
+              >
+                <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
+                {p.name}
+              </button>
+            ))}
+            {connected.length > 5 && (
+              <span className="px-1 text-[11px] text-zinc-600">+{connected.length - 5} more</span>
+            )}
+          </div>
+        )}
+
+        <div className="my-2.5 border-t border-white/[0.06]" />
+
+        <div className="flex flex-col gap-1 text-[11px] text-zinc-500">
+          <div className="flex items-center justify-between">
+            <span>New chat</span>
+            <kbd className="rounded-[4px] border border-white/[0.08] bg-white/[0.04] px-1.5 py-0.5 font-mono text-[10px] text-zinc-400">⌘K</kbd>
+          </div>
+          <div className="flex items-center justify-between">
+            <span>Toggle sidebar</span>
+            <kbd className="rounded-[4px] border border-white/[0.08] bg-white/[0.04] px-1.5 py-0.5 font-mono text-[10px] text-zinc-400">⌘\</kbd>
+          </div>
+          <div className="flex items-center justify-between pt-1">
+            <span>{threads.length} {threads.length === 1 ? "chat" : "chats"}</span>
+            <span className="font-mono text-[10px] text-zinc-600">IndexedDB · local</span>
+          </div>
+        </div>
+      </div>
+
+      <button
+        onClick={() => setSettingsOpen(true, "providers")}
+        className="glass-inset mt-2 flex w-full items-center gap-2.5 rounded-[10px] px-3 py-2.5 text-sm text-zinc-300 transition hover:bg-white/[0.05]"
+      >
+        <SettingsIcon size={15} className="text-zinc-500" />
+        API Keys &amp; Settings
+      </button>
     </div>
   );
 }
@@ -96,7 +166,6 @@ export function Sidebar() {
   const searchThreadIds = useStore((s) => s.searchThreadIds);
   const newThread = useStore((s) => s.newThread);
   const runSearch = useStore((s) => s.runSearch);
-  const setSettingsOpen = useStore((s) => s.setSettingsOpen);
   const sidebarOpen = useStore((s) => s.sidebarOpen);
   const setSidebarOpen = useStore((s) => s.setSidebarOpen);
   const [query, setQuery] = useState("");
@@ -134,40 +203,42 @@ export function Sidebar() {
 
       <aside
         className={cn(
-          "glass-strong fixed inset-y-0 left-0 z-40 flex w-[290px] shrink-0 flex-col gap-3 border-r p-3.5 transition-all duration-300 md:static md:z-auto",
-          sidebarOpen ? "translate-x-0" : "-translate-x-full md:translate-x-0 md:-ml-[290px]",
+          "glass-strong fixed inset-y-0 left-0 z-40 flex w-[280px] shrink-0 flex-col gap-2.5 border-r p-3 transition-all duration-300 md:static md:z-auto",
+          sidebarOpen ? "translate-x-0" : "-translate-x-full md:translate-x-0 md:-ml-[280px]",
         )}
       >
-        {/* Brand */}
-        <div className="flex items-center gap-2.5 px-1.5 pt-1">
-          <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-gradient-to-br from-indigo-500 via-violet-500 to-cyan-400 shadow-[0_0_18px_rgba(129,140,248,0.45)]">
-            <Sparkles size={17} className="text-white" />
+        {/* Wordmark — flat, no decorative tile art */}
+        <div className="flex items-center gap-2.5 px-1 pt-1">
+          <div className="flex h-7 w-7 items-center justify-center rounded-[8px] bg-violet-600 text-[13px] font-bold text-white">
+            T
           </div>
           <div className="leading-tight">
-            <p className="text-[15px] font-semibold tracking-tight text-zinc-50">TuffBYOK</p>
+            <p className="text-[14px] font-semibold tracking-tight text-zinc-50">
+              Tuff<span className="font-mono font-medium text-zinc-500">BYOK</span>
+            </p>
             <p className="text-[11px] text-zinc-500">Bring your own key</p>
           </div>
           <button
             onClick={() => setSidebarOpen(false)}
-            className="ml-auto rounded-lg p-1.5 text-zinc-400 hover:bg-white/[0.07] md:hidden"
+            className="ml-auto rounded-[8px] p-1.5 text-zinc-400 hover:bg-white/[0.06] md:hidden"
             aria-label="Close sidebar"
           >
-            <X size={16} />
+            <X size={15} />
           </button>
         </div>
 
         {/* New chat */}
         <button
           onClick={() => void newThread()}
-          className="flex items-center gap-2 rounded-2xl bg-gradient-to-r from-indigo-500/90 to-violet-500/90 px-4 py-2.5 text-sm font-medium text-white shadow-[0_4px_20px_rgba(99,102,241,0.45)] transition hover:brightness-110 active:scale-[0.99]"
+          className="flex items-center gap-2 rounded-[10px] bg-violet-600 px-3.5 py-2 text-sm font-medium text-white transition hover:bg-violet-500 active:scale-[0.99]"
         >
-          <Plus size={16} /> New Chat
-          <kbd className="ml-auto rounded-md bg-white/15 px-1.5 py-0.5 font-mono text-[10px]">⌘K</kbd>
+          <Plus size={15} /> New Chat
+          <kbd className="ml-auto rounded-[4px] bg-black/25 px-1.5 py-0.5 font-mono text-[10px] text-violet-100">⌘K</kbd>
         </button>
 
         {/* Search */}
-        <div className="glass-inset flex items-center gap-2 rounded-xl px-3 py-2">
-          <Search size={15} className="shrink-0 text-zinc-500" />
+        <div className="glass-inset flex items-center gap-2 rounded-[10px] px-2.5 py-2">
+          <Search size={14} className="shrink-0 text-zinc-500" />
           <input
             value={query}
             onChange={(e) => {
@@ -185,7 +256,7 @@ export function Sidebar() {
               }}
               className="text-zinc-500 hover:text-zinc-200"
             >
-              <X size={14} />
+              <X size={13} />
             </button>
           )}
         </div>
@@ -193,13 +264,24 @@ export function Sidebar() {
         {/* Thread list */}
         <div className="min-h-0 flex-1 overflow-y-auto pr-0.5">
           {grouped.length === 0 && (
-            <p className="px-2 py-6 text-center text-[13px] leading-5 text-zinc-500">
-              {query ? "No chats match your search." : "No chats yet. Start a new conversation above."}
-            </p>
+            <div className="flex flex-col items-center gap-2 px-4 py-10 text-center">
+              <MessageSquareDashed size={20} className="text-zinc-600" />
+              <p className="text-xs leading-5 text-zinc-500">
+                {query ? "No chats match your search." : "No chats yet."}
+              </p>
+              {!query && (
+                <button
+                  onClick={() => void newThread()}
+                  className="text-xs font-medium text-violet-300 hover:text-violet-200"
+                >
+                  Start a new conversation
+                </button>
+              )}
+            </div>
           )}
           {grouped.map((group) => (
             <div key={group.label} className="mb-4">
-              <p className="mb-1.5 px-2.5 text-[11px] font-semibold uppercase tracking-wider text-zinc-500">
+              <p className="mb-1.5 px-2.5 font-mono text-[10px] font-medium uppercase tracking-[0.14em] text-zinc-500">
                 {group.label}
               </p>
               <div className="flex flex-col gap-0.5">
@@ -211,15 +293,7 @@ export function Sidebar() {
           ))}
         </div>
 
-        {/* Footer */}
-        <button
-          onClick={() => setSettingsOpen(true, "providers")}
-          className="glass-inset flex items-center gap-2.5 rounded-xl px-3 py-2.5 text-sm text-zinc-300 transition hover:bg-white/[0.06]"
-        >
-          <SettingsIcon size={16} className="text-zinc-400" />
-          API Keys &amp; Settings
-          <span className="ml-auto text-[11px] text-zinc-500">100% local</span>
-        </button>
+        <SidebarFooter />
       </aside>
     </>
   );
