@@ -7,6 +7,7 @@ import type {
   ChatMessage,
   CustomEndpoint,
   ModelInfo,
+  ModelErrorStat,
   Persona,
   ResolvedProvider,
   Thread,
@@ -31,6 +32,12 @@ import {
 } from "@/lib/providers/keys";
 import type { WireMessage } from "@/lib/providers/ProviderAdapter";
 import { detectFamily, isFreeModel } from "@/lib/models/detect";
+import {
+  errorStatKey,
+  sanitizeModelErrorStats,
+  withModelError,
+  withModelSuccess,
+} from "@/lib/models/errorStats";
 import { parseBackup } from "@/lib/storage/backup";
 import { ensureRemotePricing, estimateCostUsd } from "@/lib/pricing";
 
@@ -57,6 +64,7 @@ export interface Settings {
   hiddenProviderIds: string[];
   favoriteModels: Array<{ providerId: string; modelId: string }>;
   favoriteProviderIds: string[];
+  modelErrorStats: Record<string, ModelErrorStat>;
   collapseThinkingWhenDone: boolean;
   audioReplies: boolean;
   audioVoice: string;
@@ -114,6 +122,7 @@ const initialSettings: Settings = {
   hiddenProviderIds: [],
   favoriteModels: [],
   favoriteProviderIds: [],
+  modelErrorStats: {},
   collapseThinkingWhenDone: true,
   audioReplies: false,
   audioVoice: "alloy",
@@ -231,6 +240,7 @@ function sanitizePersistedSettings(raw: unknown): Settings {
           .filter((x): x is string => typeof x === "string")
           .slice(0, 100)
       : [],
+    modelErrorStats: sanitizeModelErrorStats(r.modelErrorStats),
     collapseThinkingWhenDone: r.collapseThinkingWhenDone !== false,
     audioReplies: !!r.audioReplies,
     audioVoice: typeof r.audioVoice === "string" ? r.audioVoice : "alloy",
@@ -312,6 +322,8 @@ interface Actions {
   toggleFavoriteModel(providerId: string, modelId: string): void;
   toggleFavoriteProvider(providerId: string): void;
   setSecondaryApiKey(providerId: string, value: string): void;
+  recordModelError(providerId: string, modelId: string, title: string): void;
+  recordModelSuccess(providerId: string, modelId: string): void;
   setCollapseThinking(v: boolean): void;
   setAudioReplies(v: boolean): void;
   setAudioVoice(v: string): void;
@@ -752,6 +764,23 @@ export const useStore = create<Store>()(
           return { secondaryApiKeys };
         });
       },
+      recordModelError(providerId, modelId, title) {
+        set((s) => ({
+          modelErrorStats: withModelError(
+            s.modelErrorStats,
+            errorStatKey(providerId, modelId),
+            title,
+          ),
+        }));
+      },
+      recordModelSuccess(providerId, modelId) {
+        set((s) => ({
+          modelErrorStats: withModelSuccess(
+            s.modelErrorStats,
+            errorStatKey(providerId, modelId),
+          ),
+        }));
+      },
       setCollapseThinking(v) {
         set({ collapseThinkingWhenDone: v });
       },
@@ -833,6 +862,7 @@ export const useStore = create<Store>()(
           hiddenProviderIds: r.hiddenProviderIds ?? [],
           favoriteModels: r.favoriteModels ?? [],
           favoriteProviderIds: r.favoriteProviderIds ?? [],
+          modelErrorStats: sanitizeModelErrorStats(r.modelErrorStats),
           collapseThinkingWhenDone: r.collapseThinkingWhenDone ?? true,
           audioReplies: r.audioReplies ?? false,
           audioVoice: r.audioVoice ?? "alloy",
@@ -908,6 +938,7 @@ export const useStore = create<Store>()(
         hiddenProviderIds: state.hiddenProviderIds,
         favoriteModels: state.favoriteModels,
         favoriteProviderIds: state.favoriteProviderIds,
+        modelErrorStats: state.modelErrorStats,
         collapseThinkingWhenDone: state.collapseThinkingWhenDone,
         audioReplies: state.audioReplies,
         audioVoice: state.audioVoice,
@@ -1053,6 +1084,7 @@ async function streamInto(threadId: string, assistantId: string) {
       modelId: s.activeModelId,
     });
     current.error = classified;
+    useStore.getState().recordModelError(provider.id, s.activeModelId, classified.title);
     patch({ error: classified, content: current.content, reasoning: current.reasoning });
   } finally {
     if (audioB64) {
@@ -1068,6 +1100,9 @@ async function streamInto(threadId: string, assistantId: string) {
     }
     current.latencyMs = Date.now() - startedAt;
     patch({ latencyMs: current.latencyMs });
+    if (!wasAborted && !current.error) {
+      useStore.getState().recordModelSuccess(provider.id, s.activeModelId);
+    }
     if (!wasAborted) {
       // Token + cost accounting. Prefer provider-reported usage; estimate
       // any missing side from text length (flagged via usageEstimated).

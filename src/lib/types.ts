@@ -106,6 +106,17 @@ export interface ModelInfo {
   free?: boolean;
 }
 
+/** Failure history for one provider+model pair (see lib/models/errorStats). */
+export interface ModelErrorStat {
+  /** lifetime recorded failures */
+  errors: number;
+  /** failures since the last successful reply */
+  consecutive: number;
+  lastErrorAt: number;
+  /** classified title of the most recent failure */
+  lastError?: string;
+}
+
 /** A user-defined OpenAI-compatible endpoint (LiteLLM, Portkey, Cloudflare AI GW…) */
 export interface CustomEndpoint {
   id: string;

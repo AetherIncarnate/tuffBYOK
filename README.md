@@ -129,7 +129,8 @@ with a counter reset). Pricing resolves from the live catalog when a provider ex
 (OpenRouter per-token rates are converted to per-1M), then a bundled list-price table for
 major first-party models, then the [models.dev](https://models.dev) index fetched once and
 cached locally. Providers that don't report usage get per-side estimates from text length
-(flagged “est. tok”). All figures are list-price estimates — caching, batch discounts, and
+(flagged “est. tok”). Models that fail repeatedly are marked in the picker after 3 consecutive errors (the badge
+shows the streak and the last error; a successful reply clears it). All figures are list-price estimates — caching, batch discounts, and
 router markups mean your actual bill can differ.
 
 ### Experimental: cloud backup (Google Drive / OneDrive)
