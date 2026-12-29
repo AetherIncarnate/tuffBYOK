@@ -74,7 +74,7 @@ Your keys and chats are **never** stored on Vercel — they live in the visitor'
   `anthropic-dangerous-direct-browser-access: true` and extended-thinking parsing),
   Google Gemini (thought parts), xAI, DeepSeek, Groq, Mistral, Ollama (local).
 - **Picker visibility** — hide providers without keys, local providers, or individual providers from the model picker (Settings → Providers & Routers, eye buttons on the cards); the picker shows how many are hidden with a manage shortcut.
-- **Favourites & per-model logos** — star models in the picker (they pin to a Favourites section and float first in results) and star providers on their chips/cards (they pin first in the chip row). Icons resolve per-model where a distinct logo exists (Grok, Claude, ChatGPT, Gemini, …) with provider, family, and site-favicon fallbacks.
+- **Favourites & per-model logos** — star models in the picker (they pin to a Favourites section and float first in results) and star providers on their chips/cards (they pin first in the chip row). Icons always resolve per-model first (Grok, Claude, ChatGPT, Gemini, Flux, Granite, …), then the creator logo, then the provider logo/favicon.
 - **Web search toggle** — the composer's Web search button lets supported models search the live web server-side (OpenRouter `web-search` plugin, Anthropic `web_search` tool, Gemini grounding, OpenAI search-preview models, Grok live search); unsupported providers/models ignore it safely.
 - **Thinking visualization** — parses `<think>` tags, Anthropic `thinking` blocks,
   OpenAI/OpenRouter reasoning deltas and Gemini thought parts into a frosted

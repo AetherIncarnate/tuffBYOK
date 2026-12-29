@@ -2,7 +2,7 @@
  * Model- and provider-specific logo resolution (pure helpers, no DOM/store).
  *
  * BrandIcon tries candidates in order and falls through on load error:
- *   model logo domain → provider logo domain → family (creator) domain →
+ *   model logo domain → family (creator) domain → provider logo domain →
  *   derived provider domain → site favicon → monogram.
  * So Grok models show the Grok mark (grok.com) instead of the xAI "𝕏",
  * Claude models show claude.ai instead of Anthropic, Gemini already maps
@@ -37,15 +37,59 @@ const MODEL_LOGO_RULES: Array<[RegExp, string]> = [
   [/sparkdesk|xfyun/, "xfyun.cn"],
   [/internlm/, "internlm.institute"],
   [/glm|chatglm/, "z.ai"],
+  [/^devstral/, "mistral.ai"],
+  [/(^aya|^rerank|c4ai)/, "cohere.com"],
+  [/jamba|jurassic/, "ai21.com"],
+  [/^solar/, "upstage.ai"],
+  [/exaone/, "lg.com"],
+  [/falcon/, "falconllm.com"],
+  [/starcoder/, "bigcode-project.org"],
+  [/zephyr/, "huggingface.co"],
+  [/tulu|olmo|molmo/, "allenai.org"],
+  [/cogito/, "deepcogito.com"],
+  [/(codegeex|cogview|cogvideo)/, "z.ai"],
+  [/^mercury/, "inceptionlabs.ai"],
+  [/(^cosmos|fugatto)/, "nvidia.com"],
+  [/granite|instructlab/, "ibm.com"],
+  [/voyage/, "voyageai.com"],
+  [/jina/, "jina.ai"],
+  [/nomic/, "nomic.ai"],
+  [/arctic/, "snowflake.com"],
+  [/skywork/, "skywork.ai"],
+  [/minicpm/, "modelbest.cn"],
+  [/intern-s/, "internlm.institute"],
+  [/seed-oss/, "doubao.com"],
+  [/wenxin/, "baidu.com"],
+  [/hailuo|abab/, "minimax.io"],
+  [/^vidu/, "vidu.com"],
+  [/pixverse/, "pixverse.ai"],
+  [/(^|\/)flux/, "blackforestlabs.ai"],
+  [/(^stable|stability|sdxl|sd3)/, "stability.ai"],
+  [/midjourney/, "midjourney.com"],
+  [/ideogram/, "ideogram.ai"],
+  [/recraft/, "recraft.ai"],
+  [/eleven/, "elevenlabs.io"],
+  [/suno/, "suno.com"],
+  [/^udio/, "udio.com"],
+  [/^luma/, "lumalabs.ai"],
+  [/kling/, "klingai.com"],
+  [/^pika/, "pika.art"],
+  [/(runway|gen4|gen-3|gen-4)/, "runwayml.com"],
+  [/(palm|bard)/, "gemini.google.com"],
+  [/dolphin/, "nousresearch.com"],
 ];
 
 /** The logo.dev domain whose logo represents this *model* (not its maker),
  *  or undefined when the family/creator logo is the best available. */
 export function modelLogoDomain(modelId: string | undefined | null): string | undefined {
   if (!modelId) return undefined;
-  const bare = modelId.toLowerCase().split("/").pop() ?? modelId.toLowerCase();
+  const full = modelId.toLowerCase();
+  const bare = full.split("/").pop() ?? full;
   for (const [pattern, domain] of MODEL_LOGO_RULES) {
-    if (pattern.test(bare)) return domain;
+    // Bare id first (router prefix stripped); full id as a backstop for
+    // routing segments like "fal-ai/flux/schnell" where the brand sits in
+    // a middle segment.
+    if (pattern.test(bare) || pattern.test(full)) return domain;
   }
   return undefined;
 }

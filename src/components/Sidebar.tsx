@@ -21,7 +21,7 @@ import { useStore } from "@/store/useStore";
 import type { Thread } from "@/lib/types";
 import { BrandIcon } from "@/lib/icons/BrandIcon";
 import { detectFamily } from "@/lib/models/detect";
-import { PROVIDERS } from "@/lib/providers/registry";
+import { PROVIDERS, getProviderDef } from "@/lib/providers/registry";
 import { hasKeyFor } from "./TopBar";
 import { storage } from "@/lib/storage/indexedDb";
 import { formatTokenCount, formatUsd } from "@/lib/pricing";
@@ -87,7 +87,13 @@ function ThreadRow({ thread }: { thread: Thread }) {
       )}
       onClick={() => void selectThread(thread.id)}
     >
-      <BrandIcon family={detectFamily(thread.modelId)} size={16} modelId={thread.modelId} />
+      <BrandIcon
+        family={detectFamily(thread.modelId)}
+        size={16}
+        modelId={thread.modelId}
+        providerId={thread.providerId}
+        providerBaseUrl={getProviderDef(thread.providerId)?.baseUrl}
+      />
       <div className="min-w-0 flex-1">
         {renaming ? (
           <input
