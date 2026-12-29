@@ -70,6 +70,11 @@ export async function signOut(): Promise<void> {
   await getSupabase()?.auth.signOut();
 }
 
+/** Invalidate this session everywhere (all devices/browsers). */
+export async function signOutEverywhere(): Promise<void> {
+  await getSupabase()?.auth.signOut({ scope: "global" });
+}
+
 /** Current access token (for calling /api/me or Supabase REST with the user JWT). */
 export async function getAccessToken(): Promise<string | null> {
   const sb = getSupabase();

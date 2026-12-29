@@ -1,12 +1,15 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ChangeEvent } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import {
   Brain,
+  Camera,
+  Check,
   CircleUserRound,
   CloudDownload,
   CloudUpload,
+  Copy,
   Database,
   Download,
   Eraser,
@@ -16,9 +19,11 @@ import {
   Loader2,
   LogIn,
   LogOut,
+  Pencil,
   Plus,
   RefreshCw,
   Server,
+  ShieldAlert,
   SlidersHorizontal,
   Trash2,
   Upload,
@@ -44,8 +49,15 @@ import {
 } from "@/lib/cloud/cloudBackup";
 import { formatTokenCount, formatUsd } from "@/lib/pricing";
 import { googleAccountEmail, googleConnect } from "@/lib/cloud/googleDrive";
-import { signOut } from "@/lib/supabase/client";
-import { useSupabaseUser } from "@/lib/supabase/useSupabaseUser";
+import { signOut, signOutEverywhere } from "@/lib/supabase/client";
+import {
+  clearCustomAvatar,
+  deleteAccount,
+  fileToAvatarDataUrl,
+  setCustomAvatar,
+  updateDisplayName,
+} from "@/lib/supabase/profile";
+import { useProfile } from "@/lib/supabase/useProfile";
 import { SignInModal } from "@/components/SignInModal";
 import { MS_CONNECTED_FLAG, MS_ERROR_FLAG, startOneDriveConnect } from "@/lib/cloud/oneDrive";
 import { BrandIcon } from "@/lib/icons/BrandIcon";
@@ -629,64 +641,153 @@ function PersonasTab() {
 
 // ─── Account tab (Supabase sign-in) ──────────────────────────────────────────
 
+function providerLabel(p: string): string {
+  if (p === "github") return "GitHub";
+  if (p === "google") return "Google";
+  if (p === "email") return "Email";
+  return p.charAt(0).toUpperCase() + p.slice(1);
+}
+
 function AccountTab() {
-  const { user, loading } = useSupabaseUser();
+  const { user, loading, displayName, avatarUrl } = useProfile();
   const [signInOpen, setSignInOpen] = useState(false);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
 
-  const provider =
-    ((user?.app_metadata?.provider as string | undefined) ?? "").replace(
-      /^./,
-      (c) => c.toUpperCase(),
-    ) || "Email link";
-  const memberSince = user?.created_at
-    ? new Date(user.created_at).toLocaleDateString(undefined, {
-        year: "numeric",
-        month: "short",
-        day: "numeric",
-      })
-    : null;
+  const [editingName, setEditingName] = useState(false);
+  const [nameDraft, setNameDraft] = useState("");
+  const [savingName, setSavingName] = useState(false);
 
-  return (
-    <div className="grid gap-4">
-      <div>
-        <h3 className="text-sm font-semibold text-zinc-50">Supabase account</h3>
-        <p className="mt-1 text-[13px] leading-snug text-zinc-400">
-          Sign in to identify yourself across devices. Chats, API keys, and settings stay
-          stored on this device only — signing in does not sync them.
+  const fileRef = useRef<HTMLInputElement>(null);
+  const [avatarBusy, setAvatarBusy] = useState(false);
+  const [copied, setCopied] = useState(false);
+
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [deleteText, setDeleteText] = useState("");
+  const [deleting, setDeleting] = useState(false);
+
+  const flash = (msg: string) => {
+    setNotice(msg);
+    setError(null);
+  };
+  const fail = (msg: string) => {
+    setError(msg);
+    setNotice(null);
+  };
+
+  async function saveName() {
+    const name = nameDraft.trim();
+    if (!name) {
+      fail("Display name can't be empty.");
+      return;
+    }
+    setSavingName(true);
+    const err = await updateDisplayName(name);
+    setSavingName(false);
+    if (err) fail(err);
+    else {
+      setEditingName(false);
+      flash("Display name updated.");
+    }
+  }
+
+  async function onAvatarFile(e: ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    e.target.value = ""; // allow re-picking the same file
+    if (!file) return;
+    if (!file.type.startsWith("image/")) {
+      fail("Please choose an image file.");
+      return;
+    }
+    if (file.size > 10 * 1024 * 1024) {
+      fail("That image is over 10 MB. Please pick a smaller one.");
+      return;
+    }
+    setAvatarBusy(true);
+    try {
+      const dataUrl = await fileToAvatarDataUrl(file);
+      await setCustomAvatar(dataUrl);
+      flash("Profile picture updated.");
+    } catch (err) {
+      fail(err instanceof Error ? err.message : "Could not process that image.");
+    } finally {
+      setAvatarBusy(false);
+    }
+  }
+
+  async function removeAvatar() {
+    setAvatarBusy(true);
+    await clearCustomAvatar();
+    setAvatarBusy(false);
+    flash("Profile picture removed.");
+  }
+
+  async function copyUserId() {
+    if (!user) return;
+    try {
+      await navigator.clipboard.writeText(user.id);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1600);
+    } catch {
+      fail("Copy failed — select the ID and copy it manually.");
+    }
+  }
+
+  async function doDelete() {
+    setDeleting(true);
+    const result = await deleteAccount();
+    setDeleting(false);
+    if (result.ok) {
+      setConfirmDelete(false);
+      setDeleteText("");
+      await signOut();
+      flash("Account deleted.");
+    } else {
+      fail(result.error);
+    }
+  }
+
+  const header = (
+    <div>
+      <h3 className="text-sm font-semibold text-zinc-50">Account</h3>
+      <p className="mt-1 text-[13px] leading-snug text-zinc-400">
+        Your Supabase profile — display name, picture, and sign-in security. Chats and API
+        keys stay on this device; signing in does not sync them.
+      </p>
+    </div>
+  );
+
+  const banners = (
+    <>
+      {notice && (
+        <p className="rounded-[10px] border border-emerald-300/20 bg-emerald-400/10 px-3 py-2 text-[13px] text-emerald-200">
+          {notice}
         </p>
-      </div>
+      )}
+      {error && (
+        <p className="rounded-[10px] border border-red-300/20 bg-red-400/10 px-3 py-2 text-[13px] leading-snug text-red-200">
+          {error}
+        </p>
+      )}
+    </>
+  );
 
-      <div className="glass-strong rounded-[14px] p-4">
-        {loading ? (
-          <div className="h-5 w-40 animate-pulse rounded bg-white/[0.06]" />
-        ) : user ? (
-          <div className="flex flex-wrap items-center gap-3">
-            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-violet-500 to-fuchsia-500 text-sm font-semibold text-white">
-              {(user.email?.trim()[0] ?? "?").toUpperCase()}
-            </div>
-            <div className="min-w-0 flex-1">
-              <div className="truncate text-sm font-medium text-zinc-50">
-                {user.email ?? "Signed in"}
-              </div>
-              <div className="text-[12px] text-zinc-500">
-                via {provider}
-                {memberSince ? ` · member since ${memberSince}` : ""}
-              </div>
-              <div className="mt-0.5 truncate font-mono text-[11px] text-zinc-600" title={user.id}>
-                {user.id}
-              </div>
-            </div>
-            <button
-              onClick={async () => {
-                await signOut();
-              }}
-              className="inline-flex items-center gap-2 rounded-[10px] border border-white/[0.08] bg-white/[0.03] px-3 py-2 text-[13px] text-zinc-200 transition hover:border-white/[0.14] hover:text-zinc-50"
-            >
-              <LogOut size={14} className="text-zinc-500" />
-              Sign out
-            </button>
-          </div>
-        ) : (
+  if (loading) {
+    return (
+      <div className="grid gap-4">
+        {header}
+        <div className="glass-strong h-28 animate-pulse rounded-[14px]" />
+        <div className="glass-strong h-36 animate-pulse rounded-[14px]" />
+      </div>
+    );
+  }
+
+  if (!user) {
+    return (
+      <div className="grid gap-4">
+        {header}
+        {banners}
+        <div className="glass-strong rounded-[14px] p-4">
           <div className="flex flex-wrap items-center gap-3">
             <div className="min-w-0 flex-1">
               <div className="text-sm font-medium text-zinc-50">Not signed in</div>
@@ -702,10 +803,279 @@ function AccountTab() {
               Sign in
             </button>
           </div>
-        )}
+        </div>
+        <SignInModal open={signInOpen} onClose={() => setSignInOpen(false)} />
+      </div>
+    );
+  }
+
+  const memberSince = user.created_at
+    ? new Date(user.created_at).toLocaleDateString(undefined, {
+        year: "numeric",
+        month: "short",
+        day: "numeric",
+      })
+    : "—";
+  const lastSignIn = user.last_sign_in_at
+    ? new Date(user.last_sign_in_at).toLocaleString(undefined, {
+        year: "numeric",
+        month: "short",
+        day: "numeric",
+        hour: "numeric",
+        minute: "2-digit",
+      })
+    : "—";
+  const providers = Array.from(
+    new Set((user.identities ?? []).map((i) => i.provider).filter(Boolean)),
+  );
+  const providerChips =
+    providers.length > 0
+      ? providers
+      : [user.app_metadata?.provider as string | undefined].filter(
+          (v): v is string => Boolean(v),
+        );
+  const initial = (displayName.trim()[0] ?? "?").toUpperCase();
+
+  const italicBtn =
+    "inline-flex items-center gap-1.5 rounded-[8px] px-2 py-1 text-[12px] text-zinc-400 transition hover:bg-white/[0.07] hover:text-zinc-100 disabled:opacity-50";
+
+  return (
+    <div className="grid gap-4">
+      {header}
+      {banners}
+
+      {/* Profile */}
+      <div className="glass-strong rounded-[14px] p-4">
+        <div className="flex flex-wrap items-start gap-4">
+          <div className="flex h-16 w-16 shrink-0 items-center justify-center overflow-hidden rounded-full bg-gradient-to-br from-violet-500 to-fuchsia-500 text-xl font-semibold text-white">
+            {avatarUrl ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img src={avatarUrl} alt="" className="h-full w-full object-cover" />
+            ) : (
+              initial
+            )}
+          </div>
+          <div className="min-w-0 flex-1">
+            {editingName ? (
+              <div className="flex flex-wrap items-center gap-2">
+                <input
+                  autoFocus
+                  value={nameDraft}
+                  onChange={(e) => setNameDraft(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") void saveName();
+                    if (e.key === "Escape") setEditingName(false);
+                  }}
+                  placeholder="Display name"
+                  maxLength={60}
+                  className="w-56 max-w-full rounded-[10px] border border-white/[0.1] bg-white/[0.03] px-3 py-2 text-sm text-zinc-100 outline-none transition placeholder:text-zinc-600 focus:border-violet-400/40"
+                />
+                <button
+                  onClick={() => void saveName()}
+                  disabled={savingName}
+                  className="inline-flex items-center gap-1.5 rounded-[10px] bg-violet-500 px-3 py-2 text-[13px] font-medium text-white transition hover:bg-violet-400 disabled:opacity-50"
+                >
+                  {savingName && <Loader2 size={13} className="animate-spin" />}
+                  Save
+                </button>
+                <button
+                  onClick={() => setEditingName(false)}
+                  className="rounded-[10px] px-2.5 py-2 text-[13px] text-zinc-400 transition hover:text-zinc-100"
+                >
+                  Cancel
+                </button>
+              </div>
+            ) : (
+              <div className="flex items-center gap-1.5">
+                <span className="truncate text-base font-medium text-zinc-50">
+                  {displayName}
+                </span>
+                <button
+                  onClick={() => {
+                    setNameDraft(displayName === user.email ? "" : displayName);
+                    setEditingName(true);
+                  }}
+                  className="rounded-[6px] p-1 text-zinc-500 transition hover:bg-white/[0.07] hover:text-zinc-100"
+                  title="Edit display name"
+                  aria-label="Edit display name"
+                >
+                  <Pencil size={13} />
+                </button>
+              </div>
+            )}
+            <div className="truncate text-[13px] text-zinc-500">{user.email}</div>
+            <div className="mt-3 flex flex-wrap items-center gap-1.5">
+              <input
+                ref={fileRef}
+                type="file"
+                accept="image/*"
+                className="hidden"
+                onChange={(e) => void onAvatarFile(e)}
+              />
+              <button
+                onClick={() => fileRef.current?.click()}
+                disabled={avatarBusy}
+                className="inline-flex items-center gap-2 rounded-[10px] border border-white/[0.08] bg-white/[0.03] px-3 py-2 text-[13px] text-zinc-200 transition hover:border-white/[0.14] hover:text-zinc-50 disabled:opacity-50"
+              >
+                {avatarBusy ? (
+                  <Loader2 size={14} className="animate-spin" />
+                ) : (
+                  <Camera size={14} className="text-zinc-500" />
+                )}
+                Change picture
+              </button>
+              {avatarUrl && (
+                <button onClick={() => void removeAvatar()} disabled={avatarBusy} className={italicBtn}>
+                  <Trash2 size={13} />
+                  Remove picture
+                </button>
+              )}
+            </div>
+            <p className="mt-2 text-[11px] leading-snug text-zinc-600">
+              Square-cropped and resized automatically. Stored on this device and attached to
+              your Supabase profile.
+            </p>
+          </div>
+        </div>
       </div>
 
-      <SignInModal open={signInOpen} onClose={() => setSignInOpen(false)} />
+      {/* Details */}
+      <div className="glass-strong rounded-[14px] p-4">
+        <h4 className="text-sm font-semibold text-zinc-50">Details</h4>
+        <dl className="mt-1 divide-y divide-white/[0.05] text-[13px]">
+          <div className="flex items-center justify-between gap-3 py-2.5">
+            <dt className="text-zinc-500">Email</dt>
+            <dd className="truncate text-zinc-200">{user.email ?? "—"}</dd>
+          </div>
+          <div className="flex items-center justify-between gap-3 py-2.5">
+            <dt className="text-zinc-500">Member since</dt>
+            <dd className="text-zinc-200">{memberSince}</dd>
+          </div>
+          <div className="flex items-center justify-between gap-3 py-2.5">
+            <dt className="text-zinc-500">Last sign-in</dt>
+            <dd className="text-zinc-200">{lastSignIn}</dd>
+          </div>
+          <div className="flex items-center justify-between gap-3 py-2.5">
+            <dt className="shrink-0 text-zinc-500">User ID</dt>
+            <dd className="flex min-w-0 items-center gap-1.5">
+              <span className="truncate font-mono text-[12px] text-zinc-300" title={user.id}>
+                {user.id}
+              </span>
+              <button
+                onClick={() => void copyUserId()}
+                className="shrink-0 rounded-[6px] p-1 text-zinc-500 transition hover:bg-white/[0.07] hover:text-zinc-100"
+                title="Copy user ID"
+                aria-label="Copy user ID"
+              >
+                {copied ? <Check size={13} className="text-emerald-300" /> : <Copy size={13} />}
+              </button>
+            </dd>
+          </div>
+          <div className="flex items-center justify-between gap-3 py-2.5">
+            <dt className="shrink-0 text-zinc-500">Sign-in providers</dt>
+            <dd className="flex flex-wrap justify-end gap-1.5">
+              {providerChips.length > 0 ? (
+                providerChips.map((p) => (
+                  <span
+                    key={p}
+                    className="rounded-full border border-white/[0.1] bg-white/[0.04] px-2 py-0.5 text-[11px] text-zinc-300"
+                  >
+                    {providerLabel(p)}
+                  </span>
+                ))
+              ) : (
+                <span className="text-zinc-400">—</span>
+              )}
+            </dd>
+          </div>
+        </dl>
+      </div>
+
+      {/* Session */}
+      <div className="glass-strong rounded-[14px] p-4">
+        <h4 className="text-sm font-semibold text-zinc-50">Session</h4>
+        <p className="mt-1 text-[13px] leading-snug text-zinc-400">
+          Sign out of this browser, or everywhere — “everywhere” invalidates your session on
+          all devices and browsers.
+        </p>
+        <div className="mt-3 flex flex-wrap gap-2">
+          <button
+            onClick={async () => {
+              await signOut();
+            }}
+            className="inline-flex items-center gap-2 rounded-[10px] border border-white/[0.08] bg-white/[0.03] px-3 py-2 text-[13px] text-zinc-200 transition hover:border-white/[0.14] hover:text-zinc-50"
+          >
+            <LogOut size={14} className="text-zinc-500" />
+            Sign out
+          </button>
+          <button
+            onClick={async () => {
+              await signOutEverywhere();
+              flash("Signed out everywhere.");
+            }}
+            className="inline-flex items-center gap-2 rounded-[10px] border border-white/[0.08] bg-white/[0.03] px-3 py-2 text-[13px] text-zinc-200 transition hover:border-white/[0.14] hover:text-zinc-50"
+          >
+            <ShieldAlert size={14} className="text-zinc-500" />
+            Sign out everywhere
+          </button>
+        </div>
+      </div>
+
+      {/* Danger zone */}
+      <div className="rounded-[14px] border border-red-400/20 bg-red-400/[0.04] p-4">
+        <h4 className="flex items-center gap-2 text-sm font-semibold text-red-200">
+          <ShieldAlert size={15} />
+          Danger zone
+        </h4>
+        <p className="mt-1 text-[13px] leading-snug text-zinc-400">
+          Permanently delete your Supabase account. This removes your sign-in identity,
+          profile, and sessions. It cannot be undone.
+        </p>
+        {!confirmDelete ? (
+          <button
+            onClick={() => {
+              setConfirmDelete(true);
+              setError(null);
+            }}
+            className="mt-3 rounded-[10px] border border-red-300/25 px-3 py-2 text-[13px] font-medium text-red-200 transition hover:bg-red-400/10"
+          >
+            Delete account
+          </button>
+        ) : (
+          <div className="mt-3 grid gap-2">
+            <p className="text-[13px] leading-snug text-red-200/90">
+              Are you sure? Type <span className="font-mono font-semibold">DELETE</span> below
+              to permanently delete your account.
+            </p>
+            <input
+              autoFocus
+              value={deleteText}
+              onChange={(e) => setDeleteText(e.target.value)}
+              placeholder="Type DELETE to confirm"
+              className="w-full rounded-[10px] border border-red-300/20 bg-black/25 px-3 py-2.5 text-sm text-zinc-100 outline-none transition placeholder:text-zinc-600 focus:border-red-300/40"
+            />
+            <div className="flex flex-wrap gap-2">
+              <button
+                onClick={() => {
+                  setConfirmDelete(false);
+                  setDeleteText("");
+                }}
+                className="rounded-[10px] border border-white/[0.1] px-3 py-2 text-[13px] text-zinc-300 transition hover:bg-white/[0.06]"
+              >
+                Cancel
+              </button>
+              <button
+                onClick={() => void doDelete()}
+                disabled={deleteText !== "DELETE" || deleting}
+                className="inline-flex items-center gap-2 rounded-[10px] bg-red-500 px-3.5 py-2 text-[13px] font-medium text-white transition hover:bg-red-400 disabled:cursor-not-allowed disabled:opacity-40"
+              >
+                {deleting && <Loader2 size={14} className="animate-spin" />}
+                Delete permanently
+              </button>
+            </div>
+          </div>
+        )}
+      </div>
     </div>
   );
 }
