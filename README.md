@@ -104,7 +104,8 @@ Your keys and chats are **never** stored on Vercel — they live in the visitor'
 - **Generated media** — image models (`gpt-image-1`, `dall-e-3`, Gemini flash-image,
   router image models) render inline with a lightbox; video/audio returned by models
   plays inline; optional **audio replies** (Settings → Preferences, OpenAI audio
-  models) stream spoken answers with voice selection. A floating **Latest** button
+  models) stream spoken answers with voice selection; dedicated audio-output models (e.g. Lyria)
+  always request the audio modality. A floating **Latest** button
   appears whenever you scroll up in a long thread.
 - **Personas** — system-prompt presets from the composer (coding pair, concise expert…),
   fully editable in Settings.

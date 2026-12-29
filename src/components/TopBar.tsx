@@ -12,6 +12,7 @@ import {
   KeyRound,
   Loader2,
   Moon,
+  Music,
   PanelLeft,
   Plus,
   RefreshCw,
@@ -27,7 +28,7 @@ import { isProviderVisible } from "@/lib/providers/visibility";
 import type { ModelInfo } from "@/lib/types";
 import { BrandIcon } from "@/lib/icons/BrandIcon";
 import { AuthButton } from "@/components/AuthButton";
-import { detectFamily, formatContext, isFreeModel, isFastModel, isImageModel, isVideoModel, parseParamBillions } from "@/lib/models/detect";
+import { detectFamily, formatContext, isAudioOutputModel, isFreeModel, isFastModel, isImageModel, isVideoModel, parseParamBillions } from "@/lib/models/detect";
 import { cn } from "@/lib/utils/cn";
 import { remoteContextFor, resolvePricing } from "@/lib/pricing";
 
@@ -52,6 +53,11 @@ function CapIcons({ model }: { model?: ModelInfo }) {
       {isFreeModel(model) && (
         <span title="Free model" className="font-mono text-[10px] font-medium uppercase tracking-wide text-emerald-300">
           Free
+        </span>
+      )}
+      {isAudioOutputModel(model.id) && (
+        <span title="Audio output model" className="inline-flex items-center">
+          <Music size={12} className="text-violet-300" />
         </span>
       )}
       {isImageModel(model.id) && (
