@@ -1,0 +1,634 @@
+"use client";
+
+import { create } from "zustand";
+import { persist } from "zustand/middleware";
+import type {
+  Attachment,
+  ChatMessage,
+  CustomEndpoint,
+  ModelInfo,
+  Persona,
+  Thread,
+} from "@/lib/types";
+import { uid } from "@/lib/types";
+import { storage } from "@/lib/storage/indexedDb";
+import {
+  adapterFor,
+  customProviderId,
+  modelsForProvider,
+  providerDisplayName,
+  resolveProvider,
+} from "@/lib/providers/registry";
+import { classifyError } from "@/lib/errors";
+import type { WireMessage } from "@/lib/providers/ProviderAdapter";
+import { detectFamily } from "@/lib/models/detect";
+import { parseBackup } from "@/lib/storage/backup";
+
+// ─── Persisted settings (localStorage via zustand/persist) ───────────────────
+export interface Settings {
+  apiKeys: Record<string, string>;
+  customEndpoints: CustomEndpoint[];
+  proxyByProvider: Record<string, boolean>;
+  activeProviderId: string;
+  activeModelId: string;
+  modelCache: Record<string, ModelInfo[]>;
+  personas: Persona[];
+  activePersonaId: string;
+  theme: "dark" | "light";
+  temperature: number;
+  thinkingEnabled: boolean;
+  collapseThinkingWhenDone: boolean;
+}
+
+export const DEFAULT_PERSONAS: Persona[] = [
+  { id: "default", name: "Default", systemPrompt: "" },
+  {
+    id: "coding",
+    name: "Coding pair",
+    systemPrompt:
+      "You are a senior software engineer pair-programming with the user. Be precise, prefer complete runnable code, and call out edge cases briefly.",
+  },
+  {
+    id: "concise",
+    name: "Concise expert",
+    systemPrompt:
+      "Answer as briefly as the question allows. Lead with the answer; add detail only when asked.",
+  },
+  {
+    id: "creative",
+    name: "Creative writer",
+    systemPrompt:
+      "You are an imaginative writing partner. Match the user's tone, offer vivid options, and keep momentum.",
+  },
+];
+
+const initialSettings: Settings = {
+  apiKeys: {},
+  customEndpoints: [],
+  proxyByProvider: {},
+  activeProviderId: "openrouter",
+  activeModelId: "anthropic/claude-sonnet-4",
+  modelCache: {},
+  personas: DEFAULT_PERSONAS,
+  activePersonaId: "default",
+  theme: "dark",
+  temperature: 0.7,
+  thinkingEnabled: true,
+  collapseThinkingWhenDone: true,
+};
+
+// ─── Runtime state (not persisted) ───────────────────────────────────────────
+let abortController: AbortController | null = null;
+
+interface Runtime {
+  booted: boolean;
+  threads: Thread[];
+  activeThreadId: string | null;
+  messages: ChatMessage[];
+  streamingMessageId: string | null;
+  sidebarOpen: boolean;
+  settingsOpen: boolean;
+  settingsTab: string;
+  modelPickerOpen: boolean;
+  searchThreadIds: string[] | null;
+}
+
+interface Actions {
+  boot(): Promise<void>;
+  // threads
+  newThread(): Promise<string>;
+  selectThread(id: string): Promise<void>;
+  deleteThread(id: string): Promise<void>;
+  togglePin(id: string): Promise<void>;
+  runSearch(q: string): Promise<void>;
+  // chat
+  send(content: string, attachments?: Attachment[]): Promise<void>;
+  stop(): void;
+  regenerate(): Promise<void>;
+  retryMessage(messageId: string): Promise<void>;
+  editAndBranch(messageId: string, newContent: string): Promise<void>;
+  deleteMessage(messageId: string): Promise<void>;
+  // ui
+  setSidebarOpen(v: boolean): void;
+  setSettingsOpen(v: boolean, tab?: string): void;
+  setModelPickerOpen(v: boolean): void;
+  // settings
+  setApiKey(providerId: string, key: string): void;
+  setActiveModel(providerId: string, modelId: string): void;
+  setProxy(providerId: string, v: boolean): void;
+  upsertCustomEndpoint(ep: CustomEndpoint): void;
+  deleteCustomEndpoint(id: string): void;
+  setTheme(t: "dark" | "light"): void;
+  setTemperature(n: number): void;
+  setThinkingEnabled(v: boolean): void;
+  setCollapseThinking(v: boolean): void;
+  setActivePersona(id: string): void;
+  upsertPersona(p: Persona): void;
+  deletePersona(id: string): void;
+  fetchModels(providerId: string): Promise<ModelInfo[]>;
+  applyImportedSettings(s: unknown): void;
+  wipeAll(): Promise<void>;
+  refreshThreads(): Promise<void>;
+}
+
+export type Store = Settings & Runtime & Actions;
+
+export const useStore = create<Store>()(
+  persist(
+    (set, get) => ({
+      ...initialSettings,
+      booted: false,
+      threads: [],
+      activeThreadId: null,
+      messages: [],
+      streamingMessageId: null,
+      sidebarOpen: true,
+      settingsOpen: false,
+      settingsTab: "providers",
+      modelPickerOpen: false,
+      searchThreadIds: null,
+
+      async boot() {
+        await storage.init();
+        const threads = await storage.listThreads();
+        set({ threads, booted: true });
+        if (threads[0]) await get().selectThread(threads[0].id);
+      },
+
+      async refreshThreads() {
+        set({ threads: await storage.listThreads() });
+      },
+
+      async newThread() {
+        const s = get();
+        const persona = s.personas.find((p) => p.id === s.activePersonaId);
+        const thread: Thread = {
+          id: uid(),
+          title: "New chat",
+          createdAt: Date.now(),
+          updatedAt: Date.now(),
+          pinned: false,
+          providerId: s.activeProviderId,
+          modelId: s.activeModelId,
+          systemPrompt: persona?.systemPrompt ?? "",
+          personaId: s.activePersonaId,
+        };
+        await storage.putThread(thread);
+        set({
+          activeThreadId: thread.id,
+          messages: [],
+          searchThreadIds: null,
+        });
+        await get().refreshThreads();
+        return thread.id;
+      },
+
+      async selectThread(id) {
+        const thread = await storage.getThread(id);
+        if (!thread) return;
+        const messages = await storage.listMessages(id);
+        set({
+          activeThreadId: id,
+          messages,
+          activeProviderId: thread.providerId,
+          activeModelId: thread.modelId,
+        });
+      },
+
+      async deleteThread(id) {
+        await storage.deleteThread(id);
+        const s = get();
+        if (s.activeThreadId === id) {
+          set({ activeThreadId: null, messages: [] });
+        }
+        await s.refreshThreads();
+      },
+
+      async togglePin(id) {
+        const thread = await storage.getThread(id);
+        if (!thread) return;
+        await storage.putThread({ ...thread, pinned: !thread.pinned });
+        await get().refreshThreads();
+      },
+
+      async runSearch(q) {
+        if (!q.trim()) {
+          set({ searchThreadIds: null });
+          return;
+        }
+        const hits = await storage.searchMessages(q.trim());
+        const ids = new Set(hits.map((h) => h.threadId));
+        // also match titles
+        for (const t of get().threads) {
+          if (t.title.toLowerCase().includes(q.toLowerCase())) ids.add(t.id);
+        }
+        set({ searchThreadIds: Array.from(ids) });
+      },
+
+      async send(content, attachments) {
+        const s = get();
+        let threadId = s.activeThreadId;
+        if (!threadId) threadId = await s.newThread();
+
+        const thread = await storage.getThread(threadId);
+        if (!thread) return;
+        // Keep thread pinned to the currently-selected model/router
+        const syncedThread: Thread = {
+          ...thread,
+          providerId: s.activeProviderId,
+          modelId: s.activeModelId,
+        };
+
+        const userMsg: ChatMessage = {
+          id: uid(),
+          threadId,
+          role: "user",
+          content,
+          createdAt: Date.now(),
+          attachments,
+        };
+        const assistantMsg: ChatMessage = {
+          id: uid(),
+          threadId,
+          role: "assistant",
+          content: "",
+          reasoning: "",
+          createdAt: Date.now() + 1,
+          modelId: s.activeModelId,
+          providerId: s.activeProviderId,
+        };
+
+        const isFirst = s.messages.length === 0;
+        if (isFirst) {
+          syncedThread.title =
+            content.trim().slice(0, 60) || attachments?.[0]?.name || "New chat";
+        }
+        syncedThread.updatedAt = Date.now();
+        await storage.putThread(syncedThread);
+        await storage.putMessage(userMsg);
+        await storage.putMessage(assistantMsg);
+        set({
+          messages: [...get().messages, userMsg, assistantMsg],
+          streamingMessageId: assistantMsg.id,
+        });
+        await get().refreshThreads();
+        await streamInto(threadId, assistantMsg.id);
+      },
+
+      stop() {
+        abortController?.abort();
+      },
+
+      async regenerate() {
+        const s = get();
+        const msgs = s.messages;
+        // drop trailing assistant/error messages
+        let idx = msgs.length - 1;
+        while (idx >= 0 && msgs[idx].role === "assistant") idx--;
+        if (idx < 0 || msgs[idx].role !== "user") return;
+        const kept = msgs.slice(0, idx + 1);
+        for (const removed of msgs.slice(idx + 1)) {
+          await storage.deleteMessage(removed.id);
+        }
+        const assistantMsg: ChatMessage = {
+          id: uid(),
+          threadId: kept[kept.length - 1].threadId,
+          role: "assistant",
+          content: "",
+          reasoning: "",
+          createdAt: Date.now(),
+          modelId: s.activeModelId,
+          providerId: s.activeProviderId,
+        };
+        await storage.putMessage(assistantMsg);
+        set({ messages: [...kept, assistantMsg], streamingMessageId: assistantMsg.id });
+        await streamInto(assistantMsg.threadId, assistantMsg.id);
+      },
+
+      async retryMessage(messageId) {
+        const s = get();
+        const idx = s.messages.findIndex((m) => m.id === messageId);
+        if (idx === -1) return;
+        const kept = s.messages.slice(0, idx);
+        for (const removed of s.messages.slice(idx)) {
+          await storage.deleteMessage(removed.id);
+        }
+        const assistantMsg: ChatMessage = {
+          id: uid(),
+          threadId: kept[kept.length - 1]?.threadId ?? s.activeThreadId!,
+          role: "assistant",
+          content: "",
+          reasoning: "",
+          createdAt: Date.now(),
+          modelId: s.activeModelId,
+          providerId: s.activeProviderId,
+        };
+        await storage.putMessage(assistantMsg);
+        set({ messages: [...kept, assistantMsg], streamingMessageId: assistantMsg.id });
+        await streamInto(assistantMsg.threadId, assistantMsg.id);
+      },
+
+      async editAndBranch(messageId, newContent) {
+        const s = get();
+        const idx = s.messages.findIndex((m) => m.id === messageId);
+        if (idx === -1 || !s.activeThreadId) return;
+        const source = await storage.getThread(s.activeThreadId);
+        if (!source) return;
+
+        const branch: Thread = {
+          ...source,
+          id: uid(),
+          title: `${source.title} (branch)`,
+          createdAt: Date.now(),
+          updatedAt: Date.now(),
+          branchedFrom: undefined,
+        } as Thread;
+        await storage.putThread(branch);
+
+        const copied = s.messages.slice(0, idx).map((m) => ({ ...m, threadId: branch.id }));
+        const edited: ChatMessage = {
+          ...s.messages[idx],
+          id: uid(),
+          threadId: branch.id,
+          content: newContent,
+          createdAt: Date.now(),
+          branchedFromThreadId: source.id,
+        };
+        for (const cm of copied) await storage.putMessage(cm);
+        await storage.putMessage(edited);
+
+        set({ activeThreadId: branch.id, messages: [...copied, edited] });
+        await get().refreshThreads();
+
+        const assistantMsg: ChatMessage = {
+          id: uid(),
+          threadId: branch.id,
+          role: "assistant",
+          content: "",
+          reasoning: "",
+          createdAt: Date.now() + 1,
+          modelId: s.activeModelId,
+          providerId: s.activeProviderId,
+        };
+        await storage.putMessage(assistantMsg);
+        set({
+          messages: [...copied, edited, assistantMsg],
+          streamingMessageId: assistantMsg.id,
+        });
+        await streamInto(branch.id, assistantMsg.id);
+      },
+
+      async deleteMessage(messageId) {
+        await storage.deleteMessage(messageId);
+        set({ messages: get().messages.filter((m) => m.id !== messageId) });
+      },
+
+      setSidebarOpen(v) {
+        set({ sidebarOpen: v });
+      },
+      setSettingsOpen(v, tab) {
+        set({ settingsOpen: v, ...(tab ? { settingsTab: tab } : {}) });
+      },
+      setModelPickerOpen(v) {
+        set({ modelPickerOpen: v });
+      },
+
+      setApiKey(providerId, key) {
+        set({ apiKeys: { ...get().apiKeys, [providerId]: key } });
+      },
+      setActiveModel(providerId, modelId) {
+        set({ activeProviderId: providerId, activeModelId: modelId });
+      },
+      setProxy(providerId, v) {
+        set({ proxyByProvider: { ...get().proxyByProvider, [providerId]: v } });
+      },
+      upsertCustomEndpoint(ep) {
+        const list = get().customEndpoints;
+        const exists = list.some((e) => e.id === ep.id);
+        set({
+          customEndpoints: exists
+            ? list.map((e) => (e.id === ep.id ? ep : e))
+            : [...list, ep],
+        });
+      },
+      deleteCustomEndpoint(id) {
+        set({ customEndpoints: get().customEndpoints.filter((e) => e.id !== id) });
+      },
+      setTheme(t) {
+        set({ theme: t });
+      },
+      setTemperature(n) {
+        set({ temperature: n });
+      },
+      setThinkingEnabled(v) {
+        set({ thinkingEnabled: v });
+      },
+      setCollapseThinking(v) {
+        set({ collapseThinkingWhenDone: v });
+      },
+      setActivePersona(id) {
+        set({ activePersonaId: id });
+      },
+      upsertPersona(p) {
+        const list = get().personas;
+        set({
+          personas: list.some((x) => x.id === p.id)
+            ? list.map((x) => (x.id === p.id ? p : x))
+            : [...list, p],
+        });
+      },
+      deletePersona(id) {
+        if (id === "default") return;
+        set({
+          personas: get().personas.filter((p) => p.id !== id),
+          ...(get().activePersonaId === id ? { activePersonaId: "default" } : {}),
+        });
+      },
+
+      async fetchModels(providerId) {
+        const s = get();
+        const provider = resolveProvider(providerId, s);
+        if (!provider) throw new Error("Unknown provider");
+        const models = await adapterFor(provider).fetchModels(provider);
+        set({ modelCache: { ...get().modelCache, [providerId]: models } });
+        return models;
+      },
+
+      applyImportedSettings(raw) {
+        if (!raw || typeof raw !== "object") return;
+        const r = raw as Partial<Settings>;
+        set({
+          apiKeys: r.apiKeys ?? {},
+          customEndpoints: r.customEndpoints ?? [],
+          proxyByProvider: r.proxyByProvider ?? {},
+          activeProviderId: r.activeProviderId ?? "openrouter",
+          activeModelId: r.activeModelId ?? "anthropic/claude-sonnet-4",
+          modelCache: r.modelCache ?? {},
+          personas: r.personas?.length ? r.personas : DEFAULT_PERSONAS,
+          activePersonaId: r.activePersonaId ?? "default",
+          theme: r.theme ?? "dark",
+          temperature: r.temperature ?? 0.7,
+          thinkingEnabled: r.thinkingEnabled ?? true,
+          collapseThinkingWhenDone: r.collapseThinkingWhenDone ?? true,
+        });
+      },
+
+      async wipeAll() {
+        abortController?.abort();
+        await storage.wipe();
+        set({
+          ...initialSettings,
+          threads: [],
+          activeThreadId: null,
+          messages: [],
+          streamingMessageId: null,
+          searchThreadIds: null,
+        });
+      },
+    }),
+    {
+      name: "tuffbyok-settings",
+      partialize: (state): Settings => ({
+        apiKeys: state.apiKeys,
+        customEndpoints: state.customEndpoints,
+        proxyByProvider: state.proxyByProvider,
+        activeProviderId: state.activeProviderId,
+        activeModelId: state.activeModelId,
+        modelCache: state.modelCache,
+        personas: state.personas,
+        activePersonaId: state.activePersonaId,
+        theme: state.theme,
+        temperature: state.temperature,
+        thinkingEnabled: state.thinkingEnabled,
+        collapseThinkingWhenDone: state.collapseThinkingWhenDone,
+      }),
+    },
+  ),
+);
+
+// ─── Streaming engine ────────────────────────────────────────────────────────
+async function streamInto(threadId: string, assistantId: string) {
+  const s = useStore.getState();
+  const provider = resolveProvider(s.activeProviderId, s);
+  const patch = (partial: Partial<ChatMessage>) => {
+    useStore.setState((st) => ({
+      messages: st.messages.map((m) => (m.id === assistantId ? { ...m, ...partial } : m)),
+    }));
+  };
+
+  if (!provider) {
+    const err = classifyError(new Error("Provider is no longer configured"), {
+      providerId: s.activeProviderId,
+      modelId: s.activeModelId,
+    });
+    patch({ error: err });
+    await persistAssistant(assistantId, { error: err });
+    useStore.setState({ streamingMessageId: null });
+    return;
+  }
+
+  const thread = await storage.getThread(threadId);
+  const history = await storage.listMessages(threadId);
+  const wire: WireMessage[] = history
+    .filter((m) => m.id !== assistantId && !m.error)
+    .map((m) => ({
+      role: m.role,
+      content: m.content,
+      images: m.attachments?.filter((a) => a.dataUrl?.startsWith("data:image")).map((a) => a.dataUrl!),
+    }));
+
+  abortController = new AbortController();
+  const startedAt = Date.now();
+  let thinkingStartedAt: number | undefined;
+  let lastFlush = 0;
+  const current: ChatMessage = {
+    id: assistantId,
+    threadId,
+    role: "assistant",
+    content: "",
+    reasoning: "",
+    createdAt: Date.now(),
+    modelId: s.activeModelId,
+    providerId: s.activeProviderId,
+  };
+
+  try {
+    const adapter = adapterFor(provider);
+    for await (const chunk of adapter.streamChat({
+      provider,
+      modelId: s.activeModelId,
+      messages: wire,
+      system: thread?.systemPrompt || undefined,
+      temperature: s.temperature,
+      thinkingEnabled: s.thinkingEnabled,
+      signal: abortController.signal,
+    })) {
+      if (chunk.reasoning) {
+        if (!thinkingStartedAt) thinkingStartedAt = Date.now();
+        current.reasoning = (current.reasoning ?? "") + chunk.reasoning;
+      }
+      if (chunk.content) {
+        if (thinkingStartedAt && !current.thinkingMs) {
+          current.thinkingMs = Date.now() - thinkingStartedAt;
+        }
+        current.content += chunk.content;
+      }
+      if (chunk.usage) current.tokens = chunk.usage;
+      patch({
+        content: current.content,
+        reasoning: current.reasoning,
+        thinkingStartedAt,
+        thinkingMs: current.thinkingMs,
+        tokens: current.tokens,
+      });
+      const now = Date.now();
+      if (now - lastFlush > 120) {
+        lastFlush = now;
+        await storage.putMessage({ ...current });
+      }
+    }
+  } catch (err) {
+    if (err instanceof DOMException && err.name === "AbortError") {
+      // User pressed stop: drop the placeholder rather than saving a stub.
+      await storage.deleteMessage(assistantId);
+      useStore.setState((st) => ({
+        messages: st.messages.filter((m) => m.id !== assistantId),
+        streamingMessageId: null,
+      }));
+      return;
+    }
+    const classified = classifyError(err, {
+      providerId: provider.id,
+      providerName: provider.name,
+      modelId: s.activeModelId,
+    });
+    current.error = classified;
+    patch({ error: classified, content: current.content, reasoning: current.reasoning });
+  } finally {
+    if (current.thinkingMs === undefined && thinkingStartedAt) {
+      current.thinkingMs = Date.now() - thinkingStartedAt;
+    }
+    current.latencyMs = Date.now() - startedAt;
+    await storage.putMessage({ ...current });
+    // keep thread's model in sync
+    if (thread) {
+      await storage.putThread({
+        ...thread,
+        providerId: s.activeProviderId,
+        modelId: s.activeModelId,
+        updatedAt: Date.now(),
+      });
+    }
+    useStore.setState({ streamingMessageId: null });
+    void useStore.getState().refreshThreads();
+  }
+}
+
+async function persistAssistant(id: string, partial: Partial<ChatMessage>) {
+  const msg = useStore.getState().messages.find((m) => m.id === id);
+  if (msg) await storage.putMessage({ ...msg, ...partial });
+}
+
+// Re-exports used by components (kept here so imports stay tidy).
+export { modelsForProvider, providerDisplayName, customProviderId, detectFamily };
+export { parseBackup };

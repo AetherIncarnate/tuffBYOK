@@ -1,0 +1,497 @@
+"use client";
+
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import ReactMarkdown from "react-markdown";
+import remarkGfm from "remark-gfm";
+import rehypeKatex from "rehype-katex";
+import { motion, AnimatePresence } from "framer-motion";
+import {
+  Brain,
+  Check,
+  ChevronDown,
+  Copy,
+  KeyRound,
+  Pencil,
+  RefreshCw,
+  RotateCcw,
+  TriangleAlert,
+  WifiOff,
+  Gauge,
+  FileWarning,
+  ServerOff,
+} from "lucide-react";
+import type { ChatMessage, MessageError } from "@/lib/types";
+import { useStore } from "@/store/useStore";
+import { BrandIcon, RouterBadge } from "@/lib/icons/BrandIcon";
+import { detectFamily } from "@/lib/models/detect";
+import { cn, formatMs } from "@/lib/utils/cn";
+
+// ─── Markdown ────────────────────────────────────────────────────────────────
+function CodeBlock({ children }: { children?: ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [copied, setCopied] = useState(false);
+  const copy = async () => {
+    const text = ref.current?.querySelector("code")?.textContent ?? "";
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1600);
+    } catch {
+      /* clipboard unavailable */
+    }
+  };
+  return (
+    <div ref={ref} className="group/code relative my-4 overflow-hidden rounded-xl border border-white/10 bg-black/40">
+      <button
+        onClick={copy}
+        className="absolute right-2 top-2 z-10 inline-flex items-center gap-1 rounded-lg border border-white/10 bg-white/[0.06] px-2 py-1 text-[11px] text-zinc-300 opacity-0 backdrop-blur transition hover:bg-white/[0.12] group-hover/code:opacity-100"
+      >
+        {copied ? <Check size={12} className="text-emerald-300" /> : <Copy size={12} />}
+        {copied ? "Copied" : "Copy"}
+      </button>
+      <pre className="overflow-x-auto p-4 font-mono text-[13px] leading-6 text-zinc-200">{children}</pre>
+    </div>
+  );
+}
+
+export function MarkdownContent({ content, streaming }: { content: string; streaming?: boolean }) {
+  return (
+    <div className={cn("md-body", streaming && "streaming-caret")}>
+      <ReactMarkdown
+        remarkPlugins={[remarkGfm]}
+        rehypePlugins={[rehypeKatex]}
+        components={{
+          pre: ({ children }: any) => <CodeBlock>{children}</CodeBlock>,
+          code: ({ children, ...props }: any) => {
+            const isBlock = String(children).includes("\n");
+            return isBlock ? (
+              <code {...props}>{children}</code>
+            ) : (
+              <code {...props}>{children}</code>
+            );
+          },
+          a: ({ children, href }: any) => (
+            <a href={href} target="_blank" rel="noreferrer noopener">
+              {children}
+            </a>
+          ),
+        }}
+      >
+        {content}
+      </ReactMarkdown>
+    </div>
+  );
+}
+
+// ─── Thinking accordion ──────────────────────────────────────────────────────
+function useNow(active: boolean) {
+  const [now, setNow] = useState(Date.now());
+  useEffect(() => {
+    if (!active) return;
+    const id = setInterval(() => setNow(Date.now()), 100);
+    return () => clearInterval(id);
+  }, [active]);
+  return now;
+}
+
+function ThinkingBlock({ message, isStreaming }: { message: ChatMessage; isStreaming: boolean }) {
+  const collapseWhenDone = useStore((s) => s.collapseThinkingWhenDone);
+  const [manual, setManual] = useState<boolean | null>(null);
+  const reasoning = message.reasoning ?? "";
+  const contentStarted = message.content.length > 0;
+  const activelyThinking = isStreaming && !contentStarted && reasoning.length > 0;
+  const now = useNow(activelyThinking);
+
+  if (!reasoning && !activelyThinking) return null;
+
+  const open = manual ?? !(contentStarted && collapseWhenDone);
+  const elapsed = activelyThinking && message.thinkingStartedAt
+    ? now - message.thinkingStartedAt
+    : message.thinkingMs;
+
+  return (
+    <div className="glass-inset mb-3 overflow-hidden rounded-2xl">
+      <button
+        onClick={() => setManual(!open)}
+        className="flex w-full items-center gap-2.5 px-4 py-2.5 text-left text-[13px] text-zinc-300 transition hover:bg-white/[0.03]"
+      >
+        <span className="relative flex">
+          <Brain size={16} className={cn("text-violet-300", activelyThinking && "animate-pulseGlow")} />
+          {activelyThinking && (
+            <span className="absolute inset-0 animate-ping rounded-full bg-violet-400/30" />
+          )}
+        </span>
+        <span className="font-medium">
+          {activelyThinking
+            ? `Thinking for ${formatMs(elapsed)}…`
+            : `Thought process${elapsed !== undefined ? ` · ${formatMs(elapsed)}` : ""}`}
+        </span>
+        <ChevronDown
+          size={15}
+          className={cn("ml-auto text-zinc-500 transition-transform", open && "rotate-180")}
+        />
+      </button>
+      <AnimatePresence initial={false}>
+        {open && (
+          <motion.div
+            initial={{ height: 0, opacity: 0 }}
+            animate={{ height: "auto", opacity: 1 }}
+            exit={{ height: 0, opacity: 0 }}
+            transition={{ duration: 0.25, ease: "easeInOut" }}
+          >
+            <div className="max-h-80 overflow-y-auto border-t border-white/[0.06] px-4 py-3">
+              <p className="whitespace-pre-wrap text-[13px] leading-6 text-zinc-400">{reasoning}</p>
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </div>
+  );
+}
+
+// ─── Structured error callout ────────────────────────────────────────────────
+const ERROR_ICONS: Record<MessageError["kind"], ReactNode> = {
+  auth: <KeyRound size={18} />,
+  rate_limit: <Gauge size={18} />,
+  bad_request: <FileWarning size={18} />,
+  network: <WifiOff size={18} />,
+  not_found: <FileWarning size={18} />,
+  server: <ServerOff size={18} />,
+  aborted: <TriangleAlert size={18} />,
+  unknown: <TriangleAlert size={18} />,
+};
+
+const ERROR_ACCENTS: Record<MessageError["kind"], string> = {
+  auth: "border-red-400/25 text-red-300",
+  rate_limit: "border-amber-400/25 text-amber-300",
+  bad_request: "border-orange-400/25 text-orange-300",
+  network: "border-sky-400/25 text-sky-300",
+  not_found: "border-orange-400/25 text-orange-300",
+  server: "border-red-400/25 text-red-300",
+  aborted: "border-white/15 text-zinc-300",
+  unknown: "border-red-400/25 text-red-300",
+};
+
+function ErrorCallout({ message }: { message: ChatMessage }) {
+  const err = message.error!;
+  const [showRaw, setShowRaw] = useState(false);
+  const setSettingsOpen = useStore((s) => s.setSettingsOpen);
+  const retryMessage = useStore((s) => s.retryMessage);
+  const setProxy = useStore((s) => s.setProxy);
+  const providerId = err.providerId;
+
+  const enableProxyAndRetry = async () => {
+    if (providerId) setProxy(providerId, true);
+    await retryMessage(message.id);
+  };
+
+  return (
+    <div className={cn("rounded-2xl border bg-red-500/[0.05] p-4 backdrop-blur-xl", ERROR_ACCENTS[err.kind])}>
+      <div className="flex items-start gap-3">
+        <div className="mt-0.5 shrink-0">{ERROR_ICONS[err.kind]}</div>
+        <div className="min-w-0 flex-1">
+          <div className="flex flex-wrap items-center gap-2">
+            <p className="text-sm font-semibold text-zinc-100">{err.title}</p>
+            {err.status && (
+              <span className="rounded-md bg-white/[0.07] px-1.5 py-0.5 font-mono text-[11px] text-zinc-300">
+                HTTP {err.status}
+                {err.code ? ` · ${err.code}` : ""}
+              </span>
+            )}
+          </div>
+          <p className="mt-1.5 whitespace-pre-wrap text-[13px] leading-6 text-zinc-300">{err.message}</p>
+
+          <div className="mt-3 flex flex-wrap gap-2">
+            <button
+              onClick={() => void retryMessage(message.id)}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-white/15 bg-white/[0.07] px-3 py-1.5 text-xs font-medium text-zinc-100 transition hover:bg-white/[0.14]"
+            >
+              <RotateCcw size={13} /> Retry
+            </button>
+            {(err.kind === "auth" || err.kind === "rate_limit" || err.kind === "not_found") && (
+              <button
+                onClick={() => setSettingsOpen(true, "providers")}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-red-300/30 bg-red-400/10 px-3 py-1.5 text-xs font-medium text-red-200 transition hover:bg-red-400/20"
+              >
+                <KeyRound size={13} /> Open API key settings
+              </button>
+            )}
+            {err.looksLikeCors && providerId && (
+              <button
+                onClick={() => void enableProxyAndRetry()}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-sky-300/30 bg-sky-400/10 px-3 py-1.5 text-xs font-medium text-sky-200 transition hover:bg-sky-400/20"
+              >
+                <WifiOff size={13} /> Enable CORS proxy &amp; retry
+              </button>
+            )}
+            <button
+              onClick={() => setShowRaw((v) => !v)}
+              className="inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs text-zinc-400 transition hover:bg-white/[0.06] hover:text-zinc-200"
+            >
+              <ChevronDown size={13} className={cn("transition-transform", showRaw && "rotate-180")} />
+              Raw error details
+            </button>
+          </div>
+
+          <AnimatePresence initial={false}>
+            {showRaw && (
+              <motion.pre
+                initial={{ height: 0, opacity: 0 }}
+                animate={{ height: "auto", opacity: 1 }}
+                exit={{ height: 0, opacity: 0 }}
+                className="mt-3 overflow-x-auto rounded-xl border border-white/[0.08] bg-black/50 p-3 font-mono text-[11px] leading-5 text-zinc-400"
+              >
+                {JSON.stringify(
+                  {
+                    title: err.title,
+                    status: err.status,
+                    code: err.code,
+                    kind: err.kind,
+                    providerId: err.providerId,
+                    modelId: err.modelId,
+                    retryAfterSeconds: err.retryAfterSeconds,
+                    upstream: err.raw ?? null,
+                  },
+                  null,
+                  2,
+                )}
+              </motion.pre>
+            )}
+          </AnimatePresence>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// ─── Single message ──────────────────────────────────────────────────────────
+function SmallAction({
+  title,
+  onClick,
+  children,
+}: {
+  title: string;
+  onClick: () => void;
+  children: ReactNode;
+}) {
+  return (
+    <button
+      title={title}
+      onClick={onClick}
+      className="inline-flex items-center gap-1.5 rounded-lg px-2 py-1.5 text-[12px] text-zinc-400 transition hover:bg-white/[0.07] hover:text-zinc-100"
+    >
+      {children}
+    </button>
+  );
+}
+
+function MessageBubble({ message, isLast }: { message: ChatMessage; isLast: boolean }) {
+  const streamingId = useStore((s) => s.streamingMessageId);
+  const regenerate = useStore((s) => s.regenerate);
+  const editAndBranch = useStore((s) => s.editAndBranch);
+  const setSettingsOpen = useStore((s) => s.setSettingsOpen);
+  const [copied, setCopied] = useState(false);
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState(message.content);
+  const isStreaming = streamingId === message.id;
+
+  const isUser = message.role === "user";
+  const family = message.modelId ? detectFamily(message.modelId) : "generic";
+  const isRouterProvider =
+    message.providerId === "openrouter" || message.providerId?.startsWith("custom:");
+
+  const copyContent = async () => {
+    try {
+      await navigator.clipboard.writeText(message.content);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1500);
+    } catch {
+      /* noop */
+    }
+  };
+
+  if (isUser) {
+    return (
+      <motion.div
+        initial={{ opacity: 0, y: 8 }}
+        animate={{ opacity: 1, y: 0 }}
+        className="group flex justify-end gap-3"
+      >
+        <div className="max-w-[78%]">
+          {message.attachments && message.attachments.length > 0 && (
+            <div className="mb-2 flex flex-wrap justify-end gap-2">
+              {message.attachments.map((a) =>
+                a.dataUrl ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img
+                    key={a.id}
+                    src={a.dataUrl}
+                    alt={a.name}
+                    className="max-h-44 rounded-xl border border-white/10 object-cover"
+                  />
+                ) : (
+                  <span
+                    key={a.id}
+                    className="glass-inset rounded-lg px-2.5 py-1.5 text-xs text-zinc-300"
+                  >
+                    {a.name}
+                  </span>
+                ),
+              )}
+            </div>
+          )}
+          {editing ? (
+            <div className="glass-strong w-[420px] max-w-[80vw] rounded-2xl p-3">
+              <textarea
+                value={draft}
+                onChange={(e) => setDraft(e.target.value)}
+                rows={4}
+                className="w-full resize-none bg-transparent text-[15px] leading-6 outline-none"
+                autoFocus
+              />
+              <div className="mt-2 flex justify-end gap-2">
+                <button
+                  onClick={() => setEditing(false)}
+                  className="rounded-lg px-3 py-1.5 text-xs text-zinc-400 hover:bg-white/[0.06]"
+                >
+                  Cancel
+                </button>
+                <button
+                  onClick={() => {
+                    setEditing(false);
+                    void editAndBranch(message.id, draft);
+                  }}
+                  className="rounded-lg bg-indigo-500 px-3 py-1.5 text-xs font-medium text-white hover:bg-indigo-400"
+                >
+                  Edit &amp; branch
+                </button>
+              </div>
+            </div>
+          ) : (
+            <div className="glass rounded-2xl rounded-br-lg px-4 py-3">
+              <p className="whitespace-pre-wrap text-[15px] leading-7 text-zinc-100">{message.content}</p>
+            </div>
+          )}
+          {!editing && (
+            <div className="mt-1 flex justify-end opacity-0 transition group-hover:opacity-100">
+              <SmallAction title="Edit & branch" onClick={() => { setDraft(message.content); setEditing(true); }}>
+                <Pencil size={13} /> Edit &amp; branch
+              </SmallAction>
+              <SmallAction title="Copy" onClick={() => void copyContent()}>
+                {copied ? <Check size={13} className="text-emerald-300" /> : <Copy size={13} />}
+                {copied ? "Copied" : "Copy"}
+              </SmallAction>
+            </div>
+          )}
+        </div>
+      </motion.div>
+    );
+  }
+
+  // Assistant
+  return (
+    <motion.div
+      initial={{ opacity: 0, y: 8 }}
+      animate={{ opacity: 1, y: 0 }}
+      className="group flex gap-3.5"
+    >
+      <div className="glass-inset flex h-9 w-9 shrink-0 items-center justify-center rounded-xl">
+        <BrandIcon family={family} size={19} />
+      </div>
+      <div className="min-w-0 flex-1">
+        <div className="mb-1.5 flex flex-wrap items-center gap-2">
+          <span className="text-[13px] font-medium text-zinc-200">
+            {message.modelId ?? "Assistant"}
+          </span>
+          {isRouterProvider && message.providerId && (
+            <RouterBadge
+              label={
+                message.providerId === "openrouter"
+                  ? "OpenRouter"
+                  : "Router"
+              }
+            />
+          )}
+          {message.error && (
+            <button
+              onClick={() => setSettingsOpen(true, "providers")}
+              className="text-[11px] text-zinc-500 underline-offset-2 hover:text-zinc-300 hover:underline"
+            >
+              via {message.providerId}
+            </button>
+          )}
+        </div>
+
+        <ThinkingBlock message={message} isStreaming={isStreaming} />
+
+        {message.error ? (
+          <ErrorCallout message={message} />
+        ) : message.content ? (
+          <MarkdownContent content={message.content} streaming={isStreaming} />
+        ) : isStreaming ? (
+          <div className="flex items-center gap-2 py-2 text-sm text-zinc-500">
+            <RefreshCw size={14} className="animate-spin" /> Waiting for response…
+          </div>
+        ) : null}
+
+        {!isStreaming && !message.error && message.content && (
+          <div className="mt-2 flex flex-wrap items-center gap-1">
+            <SmallAction title="Copy response" onClick={() => void copyContent()}>
+              {copied ? <Check size={13} className="text-emerald-300" /> : <Copy size={13} />}
+              {copied ? "Copied" : "Copy"}
+            </SmallAction>
+            {isLast && (
+              <SmallAction title="Regenerate" onClick={() => void regenerate()}>
+                <RotateCcw size={13} /> Regenerate
+              </SmallAction>
+            )}
+            <SmallAction
+              title="Edit & branch"
+              onClick={() => {
+                const next = window.prompt("Edit this response and branch a new thread:", message.content);
+                if (next !== null && next !== message.content) void editAndBranch(message.id, next);
+              }}
+            >
+              <Pencil size={13} /> Edit &amp; branch
+            </SmallAction>
+            <span className="ml-2 text-[11px] text-zinc-600">
+              {[
+                message.latencyMs !== undefined ? formatMs(message.latencyMs) : null,
+                message.tokens?.completion !== undefined
+                  ? `${message.tokens.completion} tok out`
+                  : null,
+                message.tokens?.prompt !== undefined ? `${message.tokens.prompt} tok in` : null,
+                message.thinkingMs !== undefined ? `thought ${formatMs(message.thinkingMs)}` : null,
+              ]
+                .filter(Boolean)
+                .join(" · ")}
+            </span>
+          </div>
+        )}
+      </div>
+    </motion.div>
+  );
+}
+
+// ─── Stream ──────────────────────────────────────────────────────────────────
+export function MessageList() {
+  const messages = useStore((s) => s.messages);
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const lastLen = messages[messages.length - 1]?.content.length ?? 0;
+  const lastReasoningLen = messages[messages.length - 1]?.reasoning?.length ?? 0;
+
+  useEffect(() => {
+    const el = scrollRef.current;
+    if (el) el.scrollTop = el.scrollHeight;
+  }, [messages.length, lastLen, lastReasoningLen]);
+
+  return (
+    <div ref={scrollRef} className="flex-1 overflow-y-auto">
+      <div className="mx-auto flex w-full max-w-3xl flex-col gap-7 px-4 pb-10 pt-6 sm:px-6">
+        {messages.map((m, i) => (
+          <MessageBubble key={m.id} message={m} isLast={i === messages.length - 1} />
+        ))}
+      </div>
+    </div>
+  );
+}

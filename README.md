@@ -1,1 +1,112 @@
-# tuffBYOK
+# TuffBYOK — Bring Your Own Key AI Chat
+
+A sleek, **frosted-glass** AI chat workspace (ClickUp Brain MAX–inspired) that runs
+**100% client-side**. Bring your own API keys for OpenAI, Claude, Gemini, OpenRouter,
+LiteLLM, Groq, DeepSeek, xAI, Mistral, Ollama — or any OpenAI-compatible router — and chat
+with streaming, reasoning visualization, and rich diagnostics. No account, no server database.
+
+## Quick start
+
+```bash
+npm install
+npm run dev        # http://localhost:3000
+```
+
+Open the app, click **API Keys & Routers** (top-right pill), paste a key (e.g. an
+[OpenRouter](https://openrouter.ai/keys) key), pick a model from the top-bar switcher,
+and start chatting. `⌘K` / `Ctrl+K` starts a new chat; `⌘\` toggles the sidebar.
+
+## Deploy to Vercel (1-click)
+
+This is a standard Next.js App Router project — zero-config deploy:
+
+1. Push this repo to GitHub.
+2. In [vercel.com](https://vercel.com/new), import the repository. Framework preset:
+   **Next.js**. No environment variables are required.
+3. Deploy. The optional `/api/proxy` route runs as an Edge Function automatically.
+
+Your keys and chats are **never** stored on Vercel — they live in the visitor's browser.
+
+## Features
+
+- **Frosted glass UI** — deep obsidian canvas, ambient mesh gradients, glass sidebar,
+  floating header pill, model popover, settings modal, thinking cards and composer.
+  Dark and light themes (top-right toggle).
+- **Provider & model switcher** — brand icon + router badge, capability pills
+  (Reasoning / Vision / Fast / context), connection-status dot, live catalog sync,
+  search, and manual model-ID entry. Routed models show their *family* icon
+  (e.g. Claude's asterisk for `anthropic/claude-3.7-sonnet` via OpenRouter).
+- **Routers first-class** — OpenRouter live catalog (pricing + context badges);
+  unlimited custom OpenAI-compatible endpoints (LiteLLM, Portkey, Cloudflare AI
+  Gateway…) with base URL, key, custom headers JSON, and `/v1/models` auto-fetch.
+- **Direct providers** — OpenAI, Anthropic (with
+  `anthropic-dangerous-direct-browser-access: true` and extended-thinking parsing),
+  Google Gemini (thought parts), xAI, DeepSeek, Groq, Mistral, Ollama (local).
+- **Thinking visualization** — parses `<think>` tags, Anthropic `thinking` blocks,
+  OpenAI/OpenRouter reasoning deltas and Gemini thought parts into a frosted
+  “Thought process” accordion with a live timer; auto-collapses when the answer streams.
+- **Rich errors, never generic** — HTTP-classified callouts: 401/403 invalid key
+  (1-click to the key card), 429 rate-limit/credits (with `Retry-After`), 400/404
+  model/parameter problems, CORS/network (1-click “enable proxy & retry”), each with
+  a collapsible raw-details drawer and inline Retry.
+- **CORS proxy** — per-provider “Use Vercel Proxy for CORS” toggle routes requests
+  through the stateless `/api/proxy` Edge route (forwards only; never logs or stores keys).
+- **Markdown** — GFM tables, KaTeX math, code blocks with 1-click copy, image
+  attachments for vision models, copy/regenerate/edit-&-branch on messages.
+- **Personas** — system-prompt presets from the composer (coding pair, concise expert…),
+  fully editable in Settings.
+
+## Storage split (strict)
+
+| Data | Store | Why |
+| --- | --- | --- |
+| Threads, messages, attachments, thinking traces | **IndexedDB** (Dexie) | No 5 MB localStorage ceiling; structured queries, sidebar search |
+| API keys, custom endpoints, active model, personas, theme, proxy toggles | **localStorage** (zustand/persist) | Small, synchronous, survives reloads |
+
+**Settings → Data & Backup** exports *everything* (IndexedDB chats + settings) as one
+JSON file, imports it back, or wipes all local data.
+
+## Client-side key security
+
+- Keys are stored **only** in `localStorage` on this device (`tuffbyok-settings`).
+- Requests go **directly from your browser** to the provider/router you selected —
+  there is no app backend collecting prompts or keys.
+- The optional `/api/proxy` forwards the request transiently and stores/logs nothing.
+- Treat exported backup files as secrets (they contain keys).
+- Use scoped/limited keys where your provider supports them.
+
+## Architecture (backend-ready)
+
+```
+src/
+  app/            Next.js App Router — layout, page, globals, /api/proxy edge route
+  components/     Sidebar · TopBar (model switcher) · Composer · MessageList · SettingsModal
+  lib/
+    storage/      StorageAdapter interface + IndexedDB (Dexie) impl + backup helpers
+    providers/    ProviderAdapter interface · registry · OpenAI-compat / Anthropic / Gemini adapters
+    icons/        BrandIcon (family marks + router badge)
+    models/       family detection + capability inference
+    errors.ts     HTTP/CORS classification → structured MessageError
+    types.ts      Thread · ChatMessage · Provider · Persona …
+  store/          zustand store: persisted settings slice + runtime chat engine (streaming)
+```
+
+To plug in a cloud backend later: implement `StorageAdapter` against your API (sync
+threads/messages) and/or add a server-side `ProviderAdapter` — the UI only talks to the
+store, which only talks to those interfaces.
+
+## Scripts
+
+```bash
+npm run dev     # local development
+npm run lint    # ESLint (next/core-web-vitals)
+npx tsc --noEmit
+npm run build   # production build (Vercel)
+```
+
+## Notes
+
+- **Ollama**: run `ollama serve` with `OLLAMA_ORIGINS=*` (or your dev origin) so the
+  browser may call `http://localhost:11434`.
+- **Broader model catalogs**: use *Fetch models* in Settings or *Sync* in the model
+  picker; anything else can be typed in as a manual model ID.

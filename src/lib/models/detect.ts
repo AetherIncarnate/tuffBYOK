@@ -1,0 +1,76 @@
+import type { ModelInfo } from "../types";
+
+export type ModelFamily =
+  | "openai"
+  | "anthropic"
+  | "google"
+  | "xai"
+  | "deepseek"
+  | "groq"
+  | "mistral"
+  | "meta"
+  | "qwen"
+  | "ollama"
+  | "openrouter"
+  | "generic";
+
+/** Detect the model *family* from a model id — works through routers too,
+ *  e.g. `anthropic/claude-3.7-sonnet` via OpenRouter → "anthropic". */
+export function detectFamily(modelId: string): ModelFamily {
+  const id = modelId.toLowerCase();
+  // Strip router prefix segments like "anthropic/" "openrouter/" "meta-llama/"
+  const bare = id.split("/").pop() ?? id;
+  const hay = `${id} ${bare}`;
+  if (/claude|anthropic/.test(hay)) return "anthropic";
+  if (/gpt-|gpt4|gpt5|\bo1\b|\bo3\b|\bo4\b|chatgpt|codex/.test(hay)) return "openai";
+  if (/gemini|gemma|google|palm|bison/.test(hay)) return "google";
+  if (/grok|xai/.test(hay)) return "xai";
+  if (/deepseek/.test(hay)) return "deepseek";
+  if (/qwen|qwq|tongyi/.test(hay)) return "qwen";
+  if (/mistral|mixtral|codestral|magistral|ministral/.test(hay)) return "mistral";
+  if (/llama|meta-llama|llava/.test(hay)) return "meta";
+  if (/openrouter/.test(hay)) return "openrouter";
+  return "generic";
+}
+
+/** Detect whether a model id belongs to the Groq-hosted family set. */
+export function isGroqModel(modelId: string): boolean {
+  return /llama|mixtral|gemma|qwen|deepseek|whisper/.test(modelId.toLowerCase());
+}
+
+const REASONING_PATTERNS = [
+  /reason|thinking|think|deepseek-r1|\br1\b|qwq|o1|o3|o4|magistral|grok-4|claude-3-7|claude-sonnet-4|gemini-2\.5|exo|phind|sonar-reasoning|skywork|glm-z|kimi-k2-thinking/,
+];
+const VISION_PATTERNS = [
+  /gpt-4o|gpt-4\.5|gpt-5|claude-3|claude-sonnet-4|claude-opus-4|gemini|gemma-3|vision|vl-|llava|pixtral|mistral-large|mistral-medium|grok-4|grok-vision|qwen.*vl|qvq|llama-3\.2|llama-4|gpt-4-turbo/,
+];
+
+export function inferCapabilities(m: ModelInfo): ModelInfo {
+  const id = m.id.toLowerCase();
+  return {
+    ...m,
+    reasoning: m.reasoning ?? REASONING_PATTERNS.some((r) => r.test(id)),
+    vision: m.vision ?? VISION_PATTERNS.some((r) => r.test(id)),
+  };
+}
+
+export function capabilityPills(m?: ModelInfo): string[] {
+  if (!m) return [];
+  const pills: string[] = [];
+  if (m.reasoning) pills.push("Reasoning");
+  if (m.vision) pills.push("Vision");
+  if (m.contextLength && m.contextLength >= 200_000) pills.push("200K+");
+  else if (m.contextLength && m.contextLength >= 128_000) pills.push("128K");
+  return pills;
+}
+
+export function isFastModel(modelId: string): boolean {
+  return /flash|haiku|mini|nano|instant|speed|turbo|8b|7b|small/.test(modelId.toLowerCase());
+}
+
+export function formatContext(n?: number): string | undefined {
+  if (!n) return undefined;
+  if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(n % 1_000_000 === 0 ? 0 : 1)}M ctx`;
+  if (n >= 1_000) return `${Math.round(n / 1_000)}K ctx`;
+  return `${n} ctx`;
+}
