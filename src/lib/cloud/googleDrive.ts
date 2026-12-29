@@ -19,6 +19,8 @@ const UPLOAD_API = "https://www.googleapis.com/upload/drive/v3";
 interface StoredToken {
   accessToken: string;
   expiresAt: number;
+  /** Account the token was granted to (best-effort, for display) */
+  email?: string;
 }
 
 function readStoredToken(): StoredToken | null {
@@ -33,11 +35,34 @@ function readStoredToken(): StoredToken | null {
   }
 }
 
-function storeToken(accessToken: string, expiresAt: number) {
+function storeToken(accessToken: string, expiresAt: number, email?: string) {
   try {
-    sessionStorage.setItem(TOKEN_KEY, JSON.stringify({ accessToken, expiresAt }));
+    sessionStorage.setItem(TOKEN_KEY, JSON.stringify({ accessToken, expiresAt, email }));
   } catch {
     /* sessionStorage unavailable — token stays in memory for this call */
+  }
+}
+
+/** Email of the account the current token belongs to, when known. */
+export function googleAccountEmail(): string | null {
+  return readStoredToken()?.email ?? null;
+}
+
+/** Best-effort account email for a fresh token (display only; never blocks connect). */
+async function googleFetchAccountEmail(token: string): Promise<string | null> {
+  try {
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), 3000);
+    const res = await fetch(
+      "https://www.googleapis.com/drive/v3/about?fields=user(emailAddress)",
+      { headers: { Authorization: `Bearer ${token}` }, signal: ctrl.signal },
+    );
+    clearTimeout(timer);
+    if (!res.ok) return null;
+    const json = (await res.json()) as { user?: { emailAddress?: string } };
+    return json?.user?.emailAddress ?? null;
+  } catch {
+    return null;
   }
 }
 
@@ -119,7 +144,7 @@ export async function googleConnect(clientId: string): Promise<string> {
     const client = oauth2.initTokenClient({
       client_id: id,
       scope: SCOPE,
-      callback: (resp: GisTokenResponse) => {
+      callback: async (resp: GisTokenResponse) => {
         if (resp?.error || !resp?.access_token) {
           reject(
             new Error(resp?.error_description || resp?.error || "Google sign-in failed."),
@@ -127,13 +152,19 @@ export async function googleConnect(clientId: string): Promise<string> {
           return;
         }
         const ttl = resp.expires_in ? resp.expires_in * 1000 : 3_600_000;
-        storeToken(resp.access_token, Date.now() + ttl - 60_000);
-        resolve(resp.access_token);
+        const token = resp.access_token;
+        const email = await googleFetchAccountEmail(token);
+        storeToken(token, Date.now() + ttl - 60_000, email ?? undefined);
+        resolve(token);
       },
       error_callback: (err: { message?: string }) =>
         reject(new Error(err?.message || "Google sign-in was closed or blocked.")),
     });
-    client.requestAccessToken({ prompt: "" });
+    // Force the account chooser + consent: with several Google accounts
+    // signed in, the silent default would reuse whichever account Google
+    // picks — often not the one this OAuth client belongs to (project
+    // owner / consent-screen test user), which errors out.
+    client.requestAccessToken({ prompt: "select_account consent" });
   });
 }
 

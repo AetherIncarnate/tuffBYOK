@@ -40,7 +40,7 @@ import {
   restoreFromCloud,
 } from "@/lib/cloud/cloudBackup";
 import { formatTokenCount, formatUsd } from "@/lib/pricing";
-import { googleConnect } from "@/lib/cloud/googleDrive";
+import { googleAccountEmail, googleConnect } from "@/lib/cloud/googleDrive";
 import { MS_CONNECTED_FLAG, MS_ERROR_FLAG, startOneDriveConnect } from "@/lib/cloud/oneDrive";
 import { BrandIcon } from "@/lib/icons/BrandIcon";
 import { detectFamily } from "@/lib/models/detect";
@@ -625,6 +625,7 @@ function CloudBackupCard() {
   const [passphrase, setPassphrase] = useState("");
   const [busy, setBusy] = useState<string | null>(null);
   const [connected, setConnected] = useState(false);
+  const [accountEmail, setAccountEmail] = useState<string | null>(null);
   const [confirmRestore, setConfirmRestore] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const origin = typeof window !== "undefined" ? window.location.origin : "";
@@ -635,6 +636,7 @@ function CloudBackupCard() {
 
   useEffect(() => {
     setConnected(cloudConnected());
+    setAccountEmail(googleAccountEmail());
   }, [cloudProvider]);
 
   useEffect(() => {
@@ -664,6 +666,7 @@ function CloudBackupCard() {
       if (provider === "google") {
         await googleConnect(effectiveGoogleClientId());
         setConnected(true);
+        setAccountEmail(googleAccountEmail());
         setNotice("Connected to Google Drive.");
       } else {
         // Redirects the whole page to Microsoft sign-in; on return the boot
@@ -685,6 +688,7 @@ function CloudBackupCard() {
     try {
       await cloudDisconnect();
       setConnected(false);
+      setAccountEmail(null);
       setNotice("Disconnected — local cloud tokens cleared. Any existing cloud backup file was not deleted.");
     } catch (e) {
       setNotice(e instanceof Error ? e.message : "Disconnect failed.");
@@ -782,11 +786,24 @@ function CloudBackupCard() {
       </div>
 
       <p className="mt-2 text-xs text-zinc-400">
-        {connected ? <span className="text-emerald-300">Connected</span> : "Not connected"}
+        {connected ? (
+          <span className="text-emerald-300">
+            Connected{provider === "google" && accountEmail ? ` as ${accountEmail}` : ""}
+          </span>
+        ) : (
+          "Not connected"
+        )}
         {cloudLastBackupAt
           ? ` · last backup ${new Date(cloudLastBackupAt).toLocaleString()}`
           : ""}
       </p>
+      {provider === "google" && (
+        <p className="mt-1 text-[11px] leading-5 text-zinc-500">
+          Connect opens the Google account picker — choose the account that owns this OAuth
+          client (or is listed as a test user on its consent screen). Wrong account picked?
+          Disconnect and connect again.
+        </p>
+      )}
 
       <label className="mt-3 block text-[11px] font-medium uppercase tracking-wide text-zinc-500">
         {provider === "google" ? "Google OAuth client ID" : "Microsoft app (client) ID"}
