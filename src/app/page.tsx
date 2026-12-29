@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect } from "react";
-import { ArrowUpRight, Code2, PenLine, Telescope } from "lucide-react";
+import { ArrowUpRight, Code2, Dices, PenLine, Telescope } from "lucide-react";
 import { useStore } from "@/store/useStore";
 import { Sidebar } from "@/components/Sidebar";
 import { TopBar } from "@/components/TopBar";
@@ -34,6 +34,7 @@ function EmptyState() {
   const activeModelId = useStore((s) => s.activeModelId);
   const activeProviderId = useStore((s) => s.activeProviderId);
   const setModelPickerOpen = useStore((s) => s.setModelPickerOpen);
+  const surpriseMe = useStore((s) => s.surpriseMe);
 
   const providerLabel = activeProviderId.startsWith("custom:")
     ? "your custom router"
@@ -60,7 +61,17 @@ function EmptyState() {
           </div>
         </div>
 
-        <div className="mt-6 flex flex-col gap-1.5">
+        <button
+          onClick={() => void surpriseMe()}
+          className="glass-inset group mt-5 inline-flex items-center gap-2 rounded-[10px] px-3 py-2 text-[13px] font-medium text-zinc-200 transition hover:border-violet-400/30 hover:bg-violet-500/[0.08]"
+          title="Pick a random free model and send a random prompt"
+        >
+          <Dices size={15} className="text-violet-300 transition group-hover:rotate-180" />
+          Surprise me
+          <span className="text-xs font-normal text-zinc-500">random free model + prompt</span>
+        </button>
+
+        <div className="mt-4 flex flex-col gap-1.5">
           {SUGGESTIONS.map((s) => (
             <button
               key={s.title}
@@ -112,6 +123,18 @@ export default function Home() {
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      const typing =
+        !!target &&
+        (target.tagName === "INPUT" ||
+          target.tagName === "TEXTAREA" ||
+          target.tagName === "SELECT" ||
+          target.isContentEditable);
+      if (e.key === "/" && !typing && !e.metaKey && !e.ctrlKey) {
+        e.preventDefault();
+        document.getElementById("composer-input")?.focus();
+        return;
+      }
       const mod = e.metaKey || e.ctrlKey;
       if (mod && e.key.toLowerCase() === "k") {
         e.preventDefault();

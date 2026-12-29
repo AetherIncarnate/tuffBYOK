@@ -14,14 +14,16 @@ import { uid } from "@/lib/types";
 import { storage } from "@/lib/storage/indexedDb";
 import {
   adapterFor,
+  allProviderIds,
   customProviderId,
+  getProviderDef,
   modelsForProvider,
   providerDisplayName,
   resolveProvider,
 } from "@/lib/providers/registry";
 import { classifyError } from "@/lib/errors";
 import type { WireMessage } from "@/lib/providers/ProviderAdapter";
-import { detectFamily } from "@/lib/models/detect";
+import { detectFamily, isFreeModel } from "@/lib/models/detect";
 import { parseBackup } from "@/lib/storage/backup";
 
 // ─── Persisted settings (localStorage via zustand/persist) ───────────────────
@@ -83,6 +85,36 @@ const initialSettings: Settings = {
   audioVoice: "alloy",
 };
 
+
+const SURPRISE_PROMPTS: string[] = [
+  "Explain quantum computing using only a cooking metaphor, in exactly five sentences.",
+  "Invent a useless but delightful gadget and pitch it like a late-night TV ad.",
+  "Write a haiku about a robot learning to dance, then explain why it is perfect.",
+  "Give me a one-minute stand-up routine about AI assistants taking over the world politely.",
+  "Design a tiny startup that rates sandwiches. Give me the name, tagline, and first feature.",
+  "Teach me a magic trick I can do over video chat, step by step.",
+  "What would a medieval knight write in a travel review of a modern airport?",
+  "Create a 7-day itinerary for a trip to a city that does not exist, but make it feel real.",
+  "Explain how GPS works as if I were a curious 12-year-old, with one analogy per paragraph.",
+  "Write the opening paragraph of a noir novel set in a library after closing time.",
+  "Give me three business ideas using only a bicycle and a smartphone, ranked by weirdness.",
+  "Convert my plain to-do list into an epic quest log with levels and boss battles.",
+  "Describe the moon landing to someone who has never heard of planes, rockets, or space.",
+  "Invent a holiday celebrated only by programmers and describe its traditions.",
+  "Summarize the plot of Hamlet as a sports commentary, quarter by quarter.",
+  "What superpower would be worst under strict terms-and-conditions? Defend your pick.",
+  "Write a product review for a toaster written by a group of very dramatic food critics.",
+  "Plan a perfect slow Sunday with zero screens, hour by hour, but keep it interesting.",
+  "Explain why the sky is blue, then explain it again using only words that start with S.",
+  "Create a tiny choose-your-own-adventure story in exactly six choices.",
+  "Give me a beginner-friendly workout I can do in a hotel room, no equipment.",
+  "Describe what a day in the life of a houseplant looks like, hour by hour.",
+];
+
+function randomOf<T>(arr: T[]): T {
+  return arr[Math.floor(Math.random() * arr.length)];
+}
+
 // ─── Runtime state (not persisted) ───────────────────────────────────────────
 let abortController: AbortController | null = null;
 
@@ -112,6 +144,8 @@ interface Actions {
   send(content: string, attachments?: Attachment[]): Promise<void>;
   stop(): void;
   regenerate(): Promise<void>;
+  surpriseMe(): Promise<void>;
+  deleteEmptyThreads(): Promise<number>;
   retryMessage(messageId: string): Promise<void>;
   editAndBranch(messageId: string, newContent: string): Promise<void>;
   deleteMessage(messageId: string): Promise<void>;
@@ -300,6 +334,59 @@ export const useStore = create<Store>()(
 
       stop() {
         abortController?.abort();
+      },
+
+      async surpriseMe() {
+        const s = get();
+        if (s.streamingMessageId) return;
+        const keyReady = (pid: string): boolean => {
+          if (pid.startsWith("custom:")) {
+            const ep = s.customEndpoints.find((e) => e.id === pid.slice(7));
+            return !!ep && (!!ep.apiKey || !!ep.baseUrl);
+          }
+          const def = getProviderDef(pid);
+          return !def?.requiresKey || !!s.apiKeys[pid];
+        };
+        const candidates: Array<{ providerId: string; modelId: string }> = [];
+        for (const pid of allProviderIds(s)) {
+          for (const model of modelsForProvider(pid, s.modelCache)) {
+            if (isFreeModel(model)) candidates.push({ providerId: pid, modelId: model.id });
+          }
+        }
+        const ready = candidates.filter((c) => keyReady(c.providerId));
+        const pool = ready.length ? ready : candidates;
+        let pick: { providerId: string; modelId: string } | undefined;
+        if (pool.length) {
+          pick = randomOf(pool);
+        } else {
+          // Fallback: any default model of the active provider
+          const fb = modelsForProvider(s.activeProviderId, s.modelCache)[0];
+          if (!fb) {
+            s.setSettingsOpen(true, "providers");
+            return;
+          }
+          pick = { providerId: s.activeProviderId, modelId: fb.id };
+        }
+        set({ activeProviderId: pick.providerId, activeModelId: pick.modelId });
+        s.pushRecent(pick.providerId, pick.modelId);
+        await get().send(randomOf(SURPRISE_PROMPTS));
+      },
+
+      async deleteEmptyThreads() {
+        const all = await storage.listThreads();
+        let deleted = 0;
+        for (const t of all) {
+          const msgs = await storage.listMessages(t.id);
+          if (msgs.length === 0) {
+            await storage.deleteThread(t.id);
+            deleted++;
+            if (get().activeThreadId === t.id) {
+              set({ activeThreadId: null, messages: [] });
+            }
+          }
+        }
+        if (deleted) await get().refreshThreads();
+        return deleted;
       },
 
       async regenerate() {

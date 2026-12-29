@@ -14,6 +14,7 @@ import {
   Check,
   ChevronDown,
   Copy,
+  Download,
   KeyRound,
   PackageX,
   Pencil,
@@ -385,15 +386,25 @@ function MediaGallery({ media }: { media: MediaPart[] }) {
       {images.length > 0 && (
         <div className={cn("grid gap-2", images.length > 1 ? "grid-cols-2" : "max-w-md grid-cols-1")}>
           {images.map((m, i) => (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img
-              key={`img-${i}`}
-              src={srcOf(m)}
-              alt="Generated image"
-              title="Click to enlarge"
-              onClick={() => setLightbox(srcOf(m))}
-              className="w-full cursor-zoom-in rounded-[10px] border border-white/[0.08] object-cover transition hover:brightness-105"
-            />
+            <div key={`img-${i}`} className="group/media relative">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src={srcOf(m)}
+                alt="Generated image"
+                title="Click to enlarge"
+                onClick={() => setLightbox(srcOf(m))}
+                className="w-full cursor-zoom-in rounded-[10px] border border-white/[0.08] object-cover transition hover:brightness-105"
+              />
+              <a
+                href={srcOf(m)}
+                download="tuffbyok-image.png"
+                onClick={(e) => e.stopPropagation()}
+                title="Download image"
+                className="absolute bottom-2 right-2 rounded-[8px] bg-black/65 p-1.5 text-white opacity-0 backdrop-blur transition hover:bg-black/85 group-hover/media:opacity-100"
+              >
+                <Download size={14} />
+              </a>
+            </div>
           ))}
         </div>
       )}

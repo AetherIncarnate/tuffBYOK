@@ -30,6 +30,12 @@ const FAMILY_DOMAINS: Partial<Record<ModelFamily, string>> = {
   openrouter: "openrouter.ai",
   literouter: "literouter.com",
   linkapi: "linkapi.ai",
+  pollinations: "pollinations.ai",
+  kilo: "kilo.ai",
+  huggingface: "huggingface.co",
+  cerebras: "cerebras.ai",
+  sambanova: "sambanova.ai",
+  github: "github.com",
 };
 
 const FAMILY_LABELS: Record<ModelFamily, string> = {
@@ -48,6 +54,12 @@ const FAMILY_LABELS: Record<ModelFamily, string> = {
   openrouter: "OpenRouter",
   literouter: "LiteRouter",
   linkapi: "LinkAPI",
+  pollinations: "Pollinations",
+  kilo: "Kilo",
+  huggingface: "Hugging Face",
+  cerebras: "Cerebras",
+  sambanova: "SambaNova",
+  github: "GitHub",
   generic: "Model",
 };
 

@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
-import { ArrowUp, Brain, ImagePlus, KeyRound, Square, X } from "lucide-react";
+import { ArrowUp, Brain, Dices, ImagePlus, KeyRound, Mic, Square, X } from "lucide-react";
 import { useStore } from "@/store/useStore";
 import { storage } from "@/lib/storage/indexedDb";
 import type { Attachment } from "@/lib/types";
@@ -37,8 +37,55 @@ export function Composer() {
   const customEndpoints = useStore((s) => s.customEndpoints);
   const setSettingsOpen = useStore((s) => s.setSettingsOpen);
   const refreshThreads = useStore((s) => s.refreshThreads);
+  const surpriseMe = useStore((s) => s.surpriseMe);
 
   const [text, setText] = useState("");
+  const [listening, setListening] = useState(false);
+  const [micSupported, setMicSupported] = useState(false);
+  const recogRef = useRef<any>(null);
+
+  useEffect(() => {
+    const w = window as any;
+    setMicSupported(!!(w.SpeechRecognition || w.webkitSpeechRecognition));
+    return () => {
+      try {
+        recogRef.current?.stop();
+      } catch {
+        /* already stopped */
+      }
+    };
+  }, []);
+
+  const toggleMic = () => {
+    if (listening) {
+      try {
+        recogRef.current?.stop();
+      } catch {
+        /* noop */
+      }
+      setListening(false);
+      return;
+    }
+    const w = window as any;
+    const SR = w.SpeechRecognition || w.webkitSpeechRecognition;
+    if (!SR) return;
+    const rec = new SR();
+    rec.lang = navigator.language || "en-US";
+    rec.interimResults = false;
+    rec.onresult = (e: any) => {
+      const t: string | undefined = e.results?.[0]?.[0]?.transcript;
+      if (t) setText((prev) => (prev.trim() ? `${prev} ${t}` : t));
+    };
+    rec.onend = () => setListening(false);
+    rec.onerror = () => setListening(false);
+    recogRef.current = rec;
+    try {
+      rec.start();
+      setListening(true);
+    } catch {
+      setListening(false);
+    }
+  };
   const [attachments, setAttachments] = useState<Attachment[]>([]);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
@@ -179,6 +226,7 @@ export function Composer() {
               }
             }}
             rows={1}
+            id="composer-input"
             placeholder="Message…"
             className="max-h-[160px] w-full resize-none bg-transparent px-1 text-[15px] leading-6 text-zinc-100 outline-none placeholder:text-zinc-500"
           />
@@ -191,6 +239,30 @@ export function Composer() {
             >
               <ImagePlus size={16} />
             </button>
+
+            <button
+              onClick={() => void surpriseMe()}
+              disabled={isStreaming}
+              className="flex h-7 w-7 shrink-0 items-center justify-center rounded-[8px] text-zinc-400 transition hover:bg-violet-500/[0.12] hover:text-violet-200 disabled:opacity-40"
+              title="Surprise me — random free model + random prompt"
+            >
+              <Dices size={16} />
+            </button>
+
+            {micSupported && (
+              <button
+                onClick={toggleMic}
+                className={cn(
+                  "flex h-7 w-7 shrink-0 items-center justify-center rounded-[8px] transition",
+                  listening
+                    ? "bg-red-400/[0.15] text-red-300"
+                    : "text-zinc-400 hover:bg-white/[0.06] hover:text-zinc-100",
+                )}
+                title={listening ? "Stop listening" : "Dictate message"}
+              >
+                <Mic size={15} className={listening ? "animate-pulseGlow" : undefined} />
+              </button>
+            )}
 
             <select
               value={activePersonaId}
@@ -220,7 +292,7 @@ export function Composer() {
             </button>
 
             <span className="ml-auto hidden pr-1 text-[11px] text-zinc-600 md:block">
-              Enter ↵ send · Shift+Enter newline
+              {text.length > 0 ? `${text.length} chars · ` : ""}Enter ↵ send · Shift+Enter newline
             </span>
 
             {isStreaming ? (

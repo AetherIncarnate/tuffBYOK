@@ -15,6 +15,12 @@ export type ModelFamily =
   | "openrouter"
   | "literouter"
   | "linkapi"
+  | "pollinations"
+  | "kilo"
+  | "huggingface"
+  | "cerebras"
+  | "sambanova"
+  | "github"
   | "zhipu"
   | "generic";
 
@@ -39,6 +45,11 @@ export function detectFamily(modelId: string): ModelFamily {
   if (/llama|meta-llama|llava/.test(hay)) return "meta";
   if (/literouter/.test(hay)) return "literouter";
   if (/linkapi/.test(hay)) return "linkapi";
+  if (/pollinations/.test(hay)) return "pollinations";
+  if (/kilo/.test(hay)) return "kilo";
+  if (/cerebras/.test(hay)) return "cerebras";
+  if (/sambanova/.test(hay)) return "sambanova";
+  if (/huggingface/.test(hay)) return "huggingface";
   if (/openrouter/.test(hay)) return "openrouter";
   return "generic";
 }
