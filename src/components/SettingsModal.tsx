@@ -49,6 +49,12 @@ const PROVIDER_FAMILY: Record<string, ReturnType<typeof detectFamily>> = {
   openrouter: "openrouter",
   literouter: "literouter",
   linkapi: "linkapi",
+  pollinations: "pollinations",
+  kilo: "kilo",
+  huggingface: "huggingface",
+  cerebras: "cerebras",
+  sambanova: "sambanova",
+  github: "github",
 };
 
 function Toggle({
@@ -593,6 +599,7 @@ function PersonasTab() {
 // ─── Data & Backup tab ───────────────────────────────────────────────────────
 function DataTab() {
   const wipeAll = useStore((s) => s.wipeAll);
+  const deleteEmptyThreads = useStore((s) => s.deleteEmptyThreads);
   const applyImportedSettings = useStore((s) => s.applyImportedSettings);
   const refreshThreads = useStore((s) => s.refreshThreads);
   const [confirmWipe, setConfirmWipe] = useState(false);
@@ -666,6 +673,15 @@ function DataTab() {
             className="inline-flex items-center gap-1.5 rounded-[10px] border border-white/12 bg-white/[0.05] px-3.5 py-2 text-xs text-zinc-200 transition hover:bg-white/[0.1]"
           >
             <Upload size={14} /> Import backup…
+          </button>
+          <button
+            onClick={async () => {
+              const n = await deleteEmptyThreads();
+              setNotice(n > 0 ? `Deleted ${n} empty chat${n === 1 ? "" : "s"}.` : "No empty chats found.");
+            }}
+            className="inline-flex items-center gap-1.5 rounded-xl border border-white/[0.08] bg-white/[0.03] px-3.5 py-2 text-xs text-zinc-300 transition hover:bg-white/[0.07]"
+          >
+            <Trash2 size={14} /> Delete empty chats
           </button>
           <input
             ref={fileRef}

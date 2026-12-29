@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import {
   Check,
@@ -168,6 +168,26 @@ function SidebarFooter() {
   const setSettingsOpen = useStore((s) => s.setSettingsOpen);
 
   const connected = PROVIDERS.filter((p) => hasKeyFor(p.id, { apiKeys, customEndpoints }));
+  const [storageLabel, setStorageLabel] = useState("IndexedDB · local");
+  useEffect(() => {
+    let alive = true;
+    navigator.storage
+      ?.estimate?.()
+      .then((est) => {
+        if (!alive || !est) return;
+        const used = est.usage ?? 0;
+        const mb = used / 1048576;
+        setStorageLabel(
+          mb >= 1 ? `${mb.toFixed(1)} MB · IndexedDB` : `${Math.max(1, Math.round(used / 1024))} KB · IndexedDB`,
+        );
+      })
+      .catch(() => {
+        /* estimate unavailable */
+      });
+    return () => {
+      alive = false;
+    };
+  }, []);
 
   return (
     <div className="shrink-0">
@@ -213,7 +233,7 @@ function SidebarFooter() {
           </div>
           <div className="flex items-center justify-between pt-1">
             <span>{threads.length} {threads.length === 1 ? "chat" : "chats"}</span>
-            <span className="font-mono text-[10px] text-zinc-600">IndexedDB · local</span>
+            <span className="font-mono text-[10px] text-zinc-600">{storageLabel}</span>
           </div>
         </div>
       </div>
