@@ -639,8 +639,10 @@ function MessageBubble({ message, isLast }: { message: ChatMessage; isLast: bool
           </div>
         )}
 
-        {!isStreaming && !message.error && message.content && (
+        {!isStreaming && !message.error && (message.content || message.media?.length) && (
           <div className="mt-2 flex flex-wrap items-center gap-1">
+            {message.content && (
+              <>
             <SmallAction title="Copy response" onClick={() => void copyContent()}>
               {copied ? <Check size={13} className="text-emerald-300" /> : <Copy size={13} />}
               {copied ? "Copied" : "Copy"}
@@ -659,9 +661,13 @@ function MessageBubble({ message, isLast }: { message: ChatMessage; isLast: bool
             >
               <Pencil size={13} /> Edit &amp; branch
             </SmallAction>
+              </>
+            )}
             <span className="ml-2 text-[11px] text-zinc-600">
               {[
-                message.latencyMs !== undefined ? formatMs(message.latencyMs) : null,
+                message.latencyMs !== undefined
+                  ? `responded in ${formatMs(message.latencyMs)}`
+                  : null,
                 message.latencyMs !== undefined &&
                 message.latencyMs > 0 &&
                 message.tokens?.completion !== undefined

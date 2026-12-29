@@ -121,7 +121,8 @@ JSON file, imports it back, or wipes all local data.
 
 ### Spend tracking
 
-Every assistant reply records its token usage and an **estimated USD cost** (shown in the
+Every assistant reply records how long it took to fully respond (shown in the message
+footer as `responded in Xs`, next to tok/s), its token usage, and an **estimated USD cost** (shown in the
 message footer, summed per chat, and totalled in the sidebar + Settings → Data & Backup,
 with a counter reset). Pricing resolves from the live catalog when a provider exposes it
 (OpenRouter per-token rates are converted to per-1M), then a bundled list-price table for

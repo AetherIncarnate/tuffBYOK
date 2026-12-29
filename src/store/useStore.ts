@@ -1067,6 +1067,7 @@ async function streamInto(threadId: string, assistantId: string) {
       current.thinkingMs = Date.now() - thinkingStartedAt;
     }
     current.latencyMs = Date.now() - startedAt;
+    patch({ latencyMs: current.latencyMs });
     if (!wasAborted) {
       // Token + cost accounting. Prefer provider-reported usage; estimate
       // any missing side from text length (flagged via usageEstimated).
