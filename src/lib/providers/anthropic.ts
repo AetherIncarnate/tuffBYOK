@@ -1,0 +1,98 @@
+import type { ProviderAdapter } from "./ProviderAdapter";
+import { ensureOk, fetchVia, readSse } from "./http";
+import { inferCapabilities } from "../models/detect";
+
+/**
+ * Anthropic native Messages API adapter.
+ * - Sends `anthropic-dangerous-direct-browser-access: true` so the API
+ *   accepts calls straight from the browser (see Anthropic CORS docs).
+ * - Parses `thinking_delta` / `text_delta` content-block deltas so Claude's
+ *   extended thinking renders in the Thought process card.
+ */
+function headers(apiKey: string, extra?: Record<string, string>) {
+  return {
+    "content-type": "application/json",
+    "x-api-key": apiKey,
+    "anthropic-version": "2023-06-01",
+    "anthropic-dangerous-direct-browser-access": "true",
+    ...extra,
+  };
+}
+
+export const anthropicAdapter: ProviderAdapter = {
+  async fetchModels(provider) {
+    const res = await fetchVia(
+      `${provider.baseUrl.replace(/\/$/, "")}/models`,
+      { method: "GET", headers: headers(provider.apiKey, provider.extraHeaders) },
+      provider.useProxy,
+    );
+    await ensureOk(res);
+    const json = await res.json();
+    const list: any[] = Array.isArray(json?.data) ? json.data : [];
+    return list.map((m) =>
+      inferCapabilities({
+        id: String(m.id),
+        name: m.display_name ? String(m.display_name) : undefined,
+        contextLength: typeof m.context_length === "number" ? m.context_length : 200_000,
+      }),
+    );
+  },
+
+  async *streamChat(req) {
+    const { provider, modelId } = req;
+    const messages = req.messages
+      .filter((m) => m.role !== "system")
+      .map((m) => {
+        if (m.images && m.images.length && m.role === "user") {
+          const blocks: any[] = [{ type: "text", text: m.content }];
+          for (const url of m.images) {
+            const match = /^data:([^;]+);base64,(.*)$/.exec(url);
+            if (match) {
+              blocks.push({
+                type: "image",
+                source: { type: "base64", media_type: match[1], data: match[2] },
+              });
+            }
+          }
+          return { role: m.role, content: blocks };
+        }
+        return { role: m.role, content: m.content };
+      });
+
+    const body: Record<string, unknown> = {
+      model: modelId,
+      messages,
+      max_tokens: 8192,
+      stream: true,
+      temperature: req.temperature ?? 0.7,
+    };
+    if (req.system) body.system = req.system;
+    if (req.thinkingEnabled) {
+      body.thinking = { type: "enabled", budget_tokens: 2048 };
+      // Anthropic requires temperature 0/1 with extended thinking
+      if (typeof body.temperature === "number" && body.temperature > 1) body.temperature = 1;
+    }
+
+    const res = await fetchVia(
+      `${provider.baseUrl.replace(/\/$/, "")}/messages`,
+      {
+        method: "POST",
+        headers: headers(provider.apiKey, provider.extraHeaders),
+        body: JSON.stringify(body),
+        signal: req.signal,
+      },
+      provider.useProxy,
+    );
+    await ensureOk(res);
+
+    for await (const evt of readSse(res)) {
+      const delta = evt?.delta;
+      if (!delta) continue;
+      if (delta.type === "thinking_delta" && typeof delta.thinking === "string") {
+        yield { reasoning: delta.thinking };
+      } else if (delta.type === "text_delta" && typeof delta.text === "string") {
+        yield { content: delta.text };
+      }
+    }
+  },
+};

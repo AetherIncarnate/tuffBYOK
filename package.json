@@ -1,0 +1,36 @@
+{
+  "name": "tuffbyok",
+  "version": "1.0.0",
+  "private": true,
+  "description": "TuffBYOK — a sleek, frosted-glass, bring-your-own-key AI chat workspace. 100% client-side storage.",
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start",
+    "lint": "next lint"
+  },
+  "dependencies": {
+    "dexie": "^4.0.8",
+    "framer-motion": "^11.3.0",
+    "katex": "^0.16.11",
+    "lucide-react": "^0.454.0",
+    "next": "14.2.30",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1",
+    "react-markdown": "^9.0.1",
+    "rehype-katex": "^7.0.0",
+    "remark-gfm": "^4.0.0",
+    "zustand": "^4.5.2"
+  },
+  "devDependencies": {
+    "@types/node": "^20.12.12",
+    "@types/react": "^18.3.3",
+    "@types/react-dom": "^18.3.0",
+    "autoprefixer": "^10.4.19",
+    "eslint": "^8.57.0",
+    "eslint-config-next": "14.2.30",
+    "postcss": "^8.4.38",
+    "tailwindcss": "^3.4.3",
+    "typescript": "^5.4.5"
+  }
+}

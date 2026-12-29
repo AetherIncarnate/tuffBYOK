@@ -1,0 +1,741 @@
+"use client";
+
+import { useRef, useState } from "react";
+import { motion, AnimatePresence } from "framer-motion";
+import {
+  Brain,
+  Database,
+  Download,
+  Eraser,
+  Eye,
+  EyeOff,
+  KeyRound,
+  Loader2,
+  Plus,
+  RefreshCw,
+  Server,
+  SlidersHorizontal,
+  Trash2,
+  Upload,
+  UserRound,
+  X,
+} from "lucide-react";
+import { useStore } from "@/store/useStore";
+import { PROVIDERS, customProviderId } from "@/lib/providers/registry";
+import type { CustomEndpoint, Persona } from "@/lib/types";
+import { uid } from "@/lib/types";
+import { storage } from "@/lib/storage/indexedDb";
+import { serializeBackup, parseBackup, downloadBackup } from "@/lib/storage/backup";
+import { BrandIcon } from "@/lib/icons/BrandIcon";
+import { detectFamily } from "@/lib/models/detect";
+import { cn } from "@/lib/utils/cn";
+
+const TABS = [
+  { id: "providers", label: "Providers & Routers", icon: <KeyRound size={15} /> },
+  { id: "preferences", label: "Preferences", icon: <SlidersHorizontal size={15} /> },
+  { id: "personas", label: "Personas", icon: <UserRound size={15} /> },
+  { id: "data", label: "Data & Backup", icon: <Database size={15} /> },
+] as const;
+
+function Toggle({
+  checked,
+  onChange,
+  label,
+}: {
+  checked: boolean;
+  onChange: (v: boolean) => void;
+  label?: string;
+}) {
+  return (
+    <button
+      role="switch"
+      aria-checked={checked}
+      onClick={() => onChange(!checked)}
+      className={cn(
+        "relative h-6 w-11 shrink-0 rounded-full border transition",
+        checked ? "border-indigo-300/40 bg-indigo-500" : "border-white/15 bg-white/[0.08]",
+      )}
+    >
+      {label && <span className="sr-only">{label}</span>}
+      <motion.span
+        layout
+        transition={{ type: "spring", stiffness: 500, damping: 34 }}
+        className={cn(
+          "absolute top-1/2 h-4.5 w-4.5 -translate-y-1/2 rounded-full bg-white shadow",
+          checked ? "right-1 left-auto" : "left-1",
+        )}
+        style={{ width: 18, height: 18 }}
+      />
+    </button>
+  );
+}
+
+function KeyInput({ value, onChange, placeholder }: { value: string; onChange: (v: string) => void; placeholder?: string }) {
+  const [show, setShow] = useState(false);
+  return (
+    <div className="glass-inset flex items-center gap-1 rounded-xl px-2.5">
+      <input
+        type={show ? "text" : "password"}
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        placeholder={placeholder ?? "sk-…"}
+        autoComplete="off"
+        spellCheck={false}
+        className="min-w-0 flex-1 bg-transparent py-2 font-mono text-[13px] text-zinc-100 outline-none placeholder:text-zinc-600"
+      />
+      <button onClick={() => setShow((v) => !v)} className="shrink-0 p-1 text-zinc-500 hover:text-zinc-200" title={show ? "Hide" : "Show"}>
+        {show ? <EyeOff size={15} /> : <Eye size={15} />}
+      </button>
+    </div>
+  );
+}
+
+// ─── Providers tab ───────────────────────────────────────────────────────────
+function ProviderCards() {
+  const apiKeys = useStore((s) => s.apiKeys);
+  const setApiKey = useStore((s) => s.setApiKey);
+  const proxyByProvider = useStore((s) => s.proxyByProvider);
+  const setProxy = useStore((s) => s.setProxy);
+  const fetchModels = useStore((s) => s.fetchModels);
+  const modelCache = useStore((s) => s.modelCache);
+  const [syncingId, setSyncingId] = useState<string | null>(null);
+  const [syncMsg, setSyncMsg] = useState<Record<string, string>>({});
+
+  const sync = async (id: string) => {
+    setSyncingId(id);
+    try {
+      const models = await fetchModels(id);
+      setSyncMsg((m) => ({ ...m, [id]: `Synced ${models.length} models` }));
+    } catch (e) {
+      setSyncMsg((m) => ({ ...m, [id]: e instanceof Error ? e.message : "Sync failed" }));
+    } finally {
+      setSyncingId(null);
+    }
+  };
+
+  return (
+    <div className="flex flex-col gap-3">
+      {PROVIDERS.map((p) => {
+        const key = apiKeys[p.id] ?? "";
+        const ready = p.requiresKey ? !!key : true;
+        return (
+          <div key={p.id} className="glass-inset rounded-2xl p-4">
+            <div className="flex items-start gap-3">
+              <div className="glass-inset flex h-10 w-10 shrink-0 items-center justify-center rounded-xl">
+                <BrandIcon family={detectFamily(p.id) === "generic" ? (p.id === "openrouter" ? "openrouter" : "generic") : detectFamily(p.id)} size={21} />
+              </div>
+              <div className="min-w-0 flex-1">
+                <div className="flex flex-wrap items-center gap-2">
+                  <p className="text-sm font-semibold text-zinc-100">{p.name}</p>
+                  <span className={cn("h-1.5 w-1.5 rounded-full", ready ? "bg-emerald-400" : "bg-amber-400")} />
+                  {p.isRouter && (
+                    <span className="rounded-md bg-white/[0.07] px-1.5 py-0.5 text-[10px] uppercase tracking-wide text-zinc-400">
+                      Router
+                    </span>
+                  )}
+                  {modelCache[p.id] && (
+                    <span className="text-[11px] text-zinc-500">{modelCache[p.id].length} models synced</span>
+                  )}
+                </div>
+                <p className="mt-0.5 text-xs leading-5 text-zinc-500">{p.blurb}</p>
+                <p className="mt-0.5 truncate font-mono text-[11px] text-zinc-600">{p.baseUrl}</p>
+              </div>
+            </div>
+
+            <div className="mt-3 flex flex-col gap-2.5 sm:flex-row sm:items-center">
+              {p.requiresKey ? (
+                <div className="flex-1">
+                  <KeyInput value={key} onChange={(v) => setApiKey(p.id, v)} placeholder={`${p.name} API key`} />
+                </div>
+              ) : (
+                <p className="flex-1 text-xs text-zinc-500">No key needed for local Ollama.</p>
+              )}
+              <div className="flex items-center gap-2">
+                <button
+                  onClick={() => void sync(p.id)}
+                  disabled={syncingId === p.id}
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-white/12 bg-white/[0.05] px-3 py-2 text-xs text-zinc-200 transition hover:bg-white/[0.1] disabled:opacity-50"
+                >
+                  {syncingId === p.id ? <Loader2 size={13} className="animate-spin" /> : <RefreshCw size={13} />}
+                  Fetch models
+                </button>
+                {p.keyHelpUrl && (
+                  <a
+                    href={p.keyHelpUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="text-xs text-indigo-300 underline-offset-2 hover:underline"
+                  >
+                    Get a key
+                  </a>
+                )}
+              </div>
+            </div>
+
+            <div className="mt-3 flex items-center justify-between gap-3 border-t border-white/[0.06] pt-3">
+              <div>
+                <p className="text-xs font-medium text-zinc-300">Use Vercel Proxy for CORS</p>
+                <p className="text-[11px] text-zinc-500">Route via the stateless /api/proxy (no key logging).</p>
+              </div>
+              <Toggle checked={!!proxyByProvider[p.id]} onChange={(v) => setProxy(p.id, v)} label="Use proxy" />
+            </div>
+            {syncMsg[p.id] && <p className="mt-2 text-[11px] text-zinc-500">{syncMsg[p.id]}</p>}
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+function CustomEndpoints() {
+  const endpoints = useStore((s) => s.customEndpoints);
+  const upsert = useStore((s) => s.upsertCustomEndpoint);
+  const remove = useStore((s) => s.deleteCustomEndpoint);
+  const fetchModels = useStore((s) => s.fetchModels);
+  const [editing, setEditing] = useState<CustomEndpoint | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [syncing, setSyncing] = useState<string | null>(null);
+
+  const empty: CustomEndpoint = {
+    id: uid(),
+    name: "",
+    baseUrl: "http://localhost:4000/v1",
+    apiKey: "",
+    headers: "",
+    useProxy: false,
+  };
+
+  const save = () => {
+    if (!editing) return;
+    if (!editing.baseUrl.trim()) {
+      setError("Base URL is required, e.g. http://localhost:4000/v1");
+      return;
+    }
+    if (editing.headers?.trim()) {
+      try {
+        JSON.parse(editing.headers);
+      } catch {
+        setError("Custom headers must be valid JSON, e.g. {\"x-api-key\": \"…\"}");
+        return;
+      }
+    }
+    setError(null);
+    upsert({ ...editing, name: editing.name.trim() || "Custom router" });
+    setEditing(null);
+  };
+
+  const sync = async (ep: CustomEndpoint) => {
+    setSyncing(ep.id);
+    try {
+      await fetchModels(customProviderId(ep.id));
+    } catch {
+      /* surfaced in picker */
+    } finally {
+      setSyncing(null);
+    }
+  };
+
+  return (
+    <div className="mt-6">
+      <div className="mb-3 flex items-center justify-between">
+        <h3 className="flex items-center gap-2 text-sm font-semibold text-zinc-100">
+          <Server size={15} className="text-cyan-300" /> Custom routers &amp; endpoints
+        </h3>
+        <button
+          onClick={() => setEditing(empty)}
+          className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-500 px-3 py-1.5 text-xs font-medium text-white transition hover:bg-indigo-400"
+        >
+          <Plus size={13} /> Add endpoint
+        </button>
+      </div>
+      <p className="mb-3 text-xs leading-5 text-zinc-500">
+        LiteLLM (<span className="font-mono">http://localhost:4000/v1</span>), Portkey, Cloudflare AI
+        Gateway, or any OpenAI-compatible router. Models are auto-fetched from{" "}
+        <span className="font-mono">/v1/models</span>.
+      </p>
+
+      {endpoints.length === 0 && !editing && (
+        <p className="glass-inset rounded-2xl px-4 py-5 text-center text-[13px] text-zinc-500">
+          No custom endpoints yet.
+        </p>
+      )}
+
+      <div className="flex flex-col gap-3">
+        {endpoints.map((ep) => (
+          <div key={ep.id} className="glass-inset rounded-2xl p-4">
+            <div className="flex items-start gap-3">
+              <BrandIcon family="openrouter" size={20} className="mt-1" />
+              <div className="min-w-0 flex-1">
+                <p className="truncate text-sm font-semibold text-zinc-100">{ep.name}</p>
+                <p className="truncate font-mono text-[11px] text-zinc-500">{ep.baseUrl}</p>
+                <p className="text-[11px] text-zinc-600">
+                  {ep.useProxy ? "via Vercel proxy · " : "direct · "}
+                  {ep.apiKey ? "key saved" : "no key"}
+                </p>
+              </div>
+              <div className="flex shrink-0 items-center gap-1.5">
+                <button
+                  onClick={() => void sync(ep)}
+                  disabled={syncing === ep.id}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-white/12 bg-white/[0.05] px-2.5 py-1.5 text-xs text-zinc-200 hover:bg-white/[0.1] disabled:opacity-50"
+                >
+                  {syncing === ep.id ? <Loader2 size={12} className="animate-spin" /> : <RefreshCw size={12} />}
+                  Sync models
+                </button>
+                <button
+                  onClick={() => setEditing({ ...ep })}
+                  className="rounded-lg px-2.5 py-1.5 text-xs text-zinc-300 hover:bg-white/[0.08]"
+                >
+                  Edit
+                </button>
+                <button
+                  onClick={() => remove(ep.id)}
+                  className="rounded-lg p-1.5 text-zinc-500 hover:bg-red-400/15 hover:text-red-300"
+                  title="Delete endpoint"
+                >
+                  <Trash2 size={14} />
+                </button>
+              </div>
+            </div>
+          </div>
+        ))}
+      </div>
+
+      <AnimatePresence>
+        {editing && (
+          <motion.div
+            initial={{ opacity: 0, y: 8 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0 }}
+            className="glass-strong mt-3 rounded-2xl p-4"
+          >
+            <div className="grid gap-3 sm:grid-cols-2">
+              <label className="block">
+                <span className="mb-1 block text-[11px] font-medium uppercase tracking-wide text-zinc-500">Name</span>
+                <input
+                  value={editing.name}
+                  onChange={(e) => setEditing({ ...editing, name: e.target.value })}
+                  placeholder="LiteLLM (local)"
+                  className="glass-inset w-full rounded-xl px-3 py-2 text-sm outline-none"
+                />
+              </label>
+              <label className="block">
+                <span className="mb-1 block text-[11px] font-medium uppercase tracking-wide text-zinc-500">Base URL</span>
+                <input
+                  value={editing.baseUrl}
+                  onChange={(e) => setEditing({ ...editing, baseUrl: e.target.value })}
+                  placeholder="http://localhost:4000/v1"
+                  spellCheck={false}
+                  className="glass-inset w-full rounded-xl px-3 py-2 font-mono text-[13px] outline-none"
+                />
+              </label>
+            </div>
+            <div className="mt-3">
+              <span className="mb-1 block text-[11px] font-medium uppercase tracking-wide text-zinc-500">API key</span>
+              <KeyInput value={editing.apiKey} onChange={(v) => setEditing({ ...editing, apiKey: v })} />
+            </div>
+            <label className="mt-3 block">
+              <span className="mb-1 block text-[11px] font-medium uppercase tracking-wide text-zinc-500">
+                Custom headers (JSON, optional)
+              </span>
+              <textarea
+                value={editing.headers ?? ""}
+                onChange={(e) => setEditing({ ...editing, headers: e.target.value })}
+                placeholder='{"x-portkey-api-key": "…"}'
+                rows={2}
+                spellCheck={false}
+                className="glass-inset w-full resize-none rounded-xl px-3 py-2 font-mono text-xs outline-none"
+              />
+            </label>
+            <div className="mt-3 flex items-center justify-between">
+              <span className="text-xs text-zinc-400">Use Vercel Proxy for CORS</span>
+              <Toggle checked={editing.useProxy} onChange={(v) => setEditing({ ...editing, useProxy: v })} label="Use proxy" />
+            </div>
+            {error && <p className="mt-2 text-xs text-red-300">{error}</p>}
+            <div className="mt-3 flex justify-end gap-2">
+              <button onClick={() => setEditing(null)} className="rounded-xl px-3 py-2 text-xs text-zinc-400 hover:bg-white/[0.06]">
+                Cancel
+              </button>
+              <button onClick={save} className="rounded-xl bg-indigo-500 px-4 py-2 text-xs font-medium text-white hover:bg-indigo-400">
+                Save endpoint
+              </button>
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </div>
+  );
+}
+
+// ─── Preferences tab ─────────────────────────────────────────────────────────
+function Preferences() {
+  const theme = useStore((s) => s.theme);
+  const setTheme = useStore((s) => s.setTheme);
+  const temperature = useStore((s) => s.temperature);
+  const setTemperature = useStore((s) => s.setTemperature);
+  const thinkingEnabled = useStore((s) => s.thinkingEnabled);
+  const setThinkingEnabled = useStore((s) => s.setThinkingEnabled);
+  const collapse = useStore((s) => s.collapseThinkingWhenDone);
+  const setCollapse = useStore((s) => s.setCollapseThinking);
+
+  const rows: Array<{ title: string; desc: string; control: React.ReactNode }> = [
+    {
+      title: "Appearance",
+      desc: "Frosted glass, dark obsidian or crisp light.",
+      control: (
+        <div className="flex overflow-hidden rounded-xl border border-white/12">
+          {(["dark", "light"] as const).map((t) => (
+            <button
+              key={t}
+              onClick={() => setTheme(t)}
+              className={cn(
+                "px-3.5 py-1.5 text-xs capitalize transition",
+                theme === t ? "bg-indigo-500 text-white" : "bg-white/[0.04] text-zinc-400 hover:text-zinc-100",
+              )}
+            >
+              {t}
+            </button>
+          ))}
+        </div>
+      ),
+    },
+    {
+      title: "Request thinking / reasoning",
+      desc: "Ask models for reasoning tokens (Anthropic extended thinking, OpenRouter reasoning, Gemini thoughts).",
+      control: <Toggle checked={thinkingEnabled} onChange={setThinkingEnabled} label="Thinking" />,
+    },
+    {
+      title: "Auto-collapse thought process",
+      desc: "Collapse the reasoning card once the answer starts streaming. Always re-openable.",
+      control: <Toggle checked={collapse} onChange={setCollapse} label="Auto-collapse" />,
+    },
+  ];
+
+  return (
+    <div className="flex flex-col gap-3">
+      {rows.map((r) => (
+        <div key={r.title} className="glass-inset flex items-center justify-between gap-4 rounded-2xl p-4">
+          <div>
+            <p className="text-sm font-medium text-zinc-100">{r.title}</p>
+            <p className="mt-0.5 text-xs leading-5 text-zinc-500">{r.desc}</p>
+          </div>
+          {r.control}
+        </div>
+      ))}
+      <div className="glass-inset rounded-2xl p-4">
+        <div className="flex items-center justify-between">
+          <p className="text-sm font-medium text-zinc-100">Temperature</p>
+          <span className="rounded-md bg-white/[0.07] px-2 py-0.5 font-mono text-xs text-zinc-200">{temperature.toFixed(1)}</span>
+        </div>
+        <p className="mt-0.5 text-xs text-zinc-500">Lower = focused, higher = creative. Some reasoning models ignore this.</p>
+        <input
+          type="range"
+          min={0}
+          max={2}
+          step={0.1}
+          value={temperature}
+          onChange={(e) => setTemperature(Number(e.target.value))}
+          className="mt-3 w-full accent-indigo-400"
+        />
+        <div className="flex justify-between text-[11px] text-zinc-600">
+          <span>Precise · 0</span>
+          <span>Creative · 2</span>
+        </div>
+      </div>
+      <p className="flex items-start gap-2 px-1 text-xs leading-5 text-zinc-500">
+        <Brain size={14} className="mt-0.5 shrink-0 text-violet-300" />
+        Thinking is parsed from <span className="font-mono">&lt;think&gt;</span> tags, Anthropic thinking
+        blocks, OpenRouter <span className="font-mono">reasoning</span> deltas, and Gemini thought parts —
+        all rendered in the frosted “Thought process” card.
+      </p>
+    </div>
+  );
+}
+
+// ─── Personas tab ────────────────────────────────────────────────────────────
+function PersonasTab() {
+  const personas = useStore((s) => s.personas);
+  const activePersonaId = useStore((s) => s.activePersonaId);
+  const setActivePersona = useStore((s) => s.setActivePersona);
+  const upsertPersona = useStore((s) => s.upsertPersona);
+  const deletePersona = useStore((s) => s.deletePersona);
+  const [draft, setDraft] = useState<Persona | null>(null);
+
+  const save = () => {
+    if (!draft || !draft.name.trim()) return;
+    upsertPersona({ ...draft, name: draft.name.trim() });
+    setDraft(null);
+  };
+
+  return (
+    <div className="flex flex-col gap-3">
+      <p className="text-xs leading-5 text-zinc-500">
+        Personas are system prompts applied to new chats (and the current chat when switched in the composer).
+        Edit them here or switch quickly from the composer bar.
+      </p>
+      {personas.map((p) => (
+        <div key={p.id} className="glass-inset rounded-2xl p-4">
+          <div className="flex items-center gap-2">
+            <p className="text-sm font-semibold text-zinc-100">{p.name}</p>
+            {p.id === activePersonaId && (
+              <span className="rounded-md bg-indigo-400/15 px-1.5 py-0.5 text-[10px] font-medium text-indigo-200">
+                active
+              </span>
+            )}
+            <div className="ml-auto flex gap-1.5">
+              {p.id !== activePersonaId && (
+                <button
+                  onClick={() => setActivePersona(p.id)}
+                  className="rounded-lg border border-white/12 bg-white/[0.05] px-2.5 py-1.5 text-xs text-zinc-200 hover:bg-white/[0.1]"
+                >
+                  Use
+                </button>
+              )}
+              <button
+                onClick={() => setDraft({ ...p })}
+                className="rounded-lg px-2.5 py-1.5 text-xs text-zinc-300 hover:bg-white/[0.08]"
+              >
+                Edit
+              </button>
+              {p.id !== "default" && (
+                <button
+                  onClick={() => deletePersona(p.id)}
+                  className="rounded-lg p-1.5 text-zinc-500 hover:bg-red-400/15 hover:text-red-300"
+                  title="Delete persona"
+                >
+                  <Trash2 size={14} />
+                </button>
+              )}
+            </div>
+          </div>
+          <p className="mt-1.5 line-clamp-3 text-xs leading-5 text-zinc-500">
+            {p.systemPrompt || "No system prompt — the model uses its own defaults."}
+          </p>
+        </div>
+      ))}
+
+      {draft ? (
+        <div className="glass-strong rounded-2xl p-4">
+          <input
+            value={draft.name}
+            onChange={(e) => setDraft({ ...draft, name: e.target.value })}
+            placeholder="Persona name"
+            className="glass-inset w-full rounded-xl px-3 py-2 text-sm outline-none"
+          />
+          <textarea
+            value={draft.systemPrompt}
+            onChange={(e) => setDraft({ ...draft, systemPrompt: e.target.value })}
+            placeholder="System prompt…"
+            rows={4}
+            className="glass-inset mt-2.5 w-full resize-none rounded-xl px-3 py-2 text-sm leading-6 outline-none"
+          />
+          <div className="mt-3 flex justify-end gap-2">
+            <button onClick={() => setDraft(null)} className="rounded-xl px-3 py-2 text-xs text-zinc-400 hover:bg-white/[0.06]">
+              Cancel
+            </button>
+            <button onClick={save} className="rounded-xl bg-indigo-500 px-4 py-2 text-xs font-medium text-white hover:bg-indigo-400">
+              Save persona
+            </button>
+          </div>
+        </div>
+      ) : (
+        <button
+          onClick={() => setDraft({ id: uid(), name: "", systemPrompt: "" })}
+          className="glass-inset flex items-center justify-center gap-2 rounded-2xl py-3.5 text-sm text-zinc-300 transition hover:bg-white/[0.06]"
+        >
+          <Plus size={15} /> New persona
+        </button>
+      )}
+    </div>
+  );
+}
+
+// ─── Data & Backup tab ───────────────────────────────────────────────────────
+function DataTab() {
+  const wipeAll = useStore((s) => s.wipeAll);
+  const applyImportedSettings = useStore((s) => s.applyImportedSettings);
+  const refreshThreads = useStore((s) => s.refreshThreads);
+  const [confirmWipe, setConfirmWipe] = useState(false);
+  const [notice, setNotice] = useState<string | null>(null);
+  const fileRef = useRef<HTMLInputElement>(null);
+
+  const doExport = async () => {
+    const { threads, messages } = await storage.exportAll();
+    const state = useStore.getState();
+    const settings = {
+      apiKeys: state.apiKeys,
+      customEndpoints: state.customEndpoints,
+      proxyByProvider: state.proxyByProvider,
+      activeProviderId: state.activeProviderId,
+      activeModelId: state.activeModelId,
+      modelCache: state.modelCache,
+      personas: state.personas,
+      activePersonaId: state.activePersonaId,
+      theme: state.theme,
+      temperature: state.temperature,
+      thinkingEnabled: state.thinkingEnabled,
+      collapseThinkingWhenDone: state.collapseThinkingWhenDone,
+    };
+    downloadBackup(serializeBackup(settings, threads, messages));
+    setNotice(`Exported ${threads.length} chats and ${messages.length} messages. Treat the file as secret — it contains your API keys.`);
+  };
+
+  const doImport = async (file: File | null) => {
+    if (!file) return;
+    try {
+      const backup = parseBackup(await file.text());
+      await storage.importAll({ threads: backup.threads, messages: backup.messages });
+      applyImportedSettings(backup.settings);
+      await refreshThreads();
+      const first = backup.threads[0];
+      if (first) await useStore.getState().selectThread(first.id);
+      setNotice(`Imported ${backup.threads.length} chats and ${backup.messages.length} messages.`);
+    } catch (e) {
+      setNotice(e instanceof Error ? e.message : "Import failed.");
+    }
+  };
+
+  return (
+    <div className="flex flex-col gap-3">
+      <div className="glass-inset rounded-2xl p-4 text-xs leading-6 text-zinc-400">
+        <p className="mb-1 text-sm font-semibold text-zinc-100">Where your data lives</p>
+        Chats, messages, attachments and thinking traces are stored in <strong className="text-zinc-200">IndexedDB</strong> on
+        this device. API keys, custom endpoints, model choice and preferences live in{" "}
+        <strong className="text-zinc-200">localStorage</strong>. Nothing is sent anywhere except the
+        provider/router you pick (and the optional CORS proxy, which forwards without storing).
+      </div>
+
+      <div className="glass-inset rounded-2xl p-4">
+        <p className="text-sm font-semibold text-zinc-100">Backup</p>
+        <p className="mt-1 text-xs leading-5 text-zinc-500">
+          Export everything — chats + settings — as one JSON file. The file includes API keys; store it safely.
+        </p>
+        {notice && <p className="mt-2 text-xs text-cyan-200">{notice}</p>}
+        <div className="mt-3 flex flex-wrap gap-2">
+          <button
+            onClick={() => void doExport()}
+            className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-500 px-3.5 py-2 text-xs font-medium text-white transition hover:bg-indigo-400"
+          >
+            <Download size={14} /> Export JSON backup
+          </button>
+          <button
+            onClick={() => fileRef.current?.click()}
+            className="inline-flex items-center gap-1.5 rounded-xl border border-white/12 bg-white/[0.05] px-3.5 py-2 text-xs text-zinc-200 transition hover:bg-white/[0.1]"
+          >
+            <Upload size={14} /> Import backup…
+          </button>
+          <input
+            ref={fileRef}
+            type="file"
+            accept="application/json"
+            className="hidden"
+            onChange={(e) => {
+              void doImport(e.target.files?.[0] ?? null);
+              e.target.value = "";
+            }}
+          />
+        </div>
+      </div>
+
+      <div className="rounded-2xl border border-red-400/20 bg-red-400/[0.05] p-4">
+        <p className="text-sm font-semibold text-red-200">Danger zone</p>
+        <p className="mt-1 text-xs leading-5 text-zinc-400">
+          Delete every chat (IndexedDB) and reset all settings and keys (localStorage) on this device.
+        </p>
+        <button
+          onClick={async () => {
+            if (!confirmWipe) {
+              setConfirmWipe(true);
+              setTimeout(() => setConfirmWipe(false), 4000);
+              return;
+            }
+            await wipeAll();
+            setConfirmWipe(false);
+            setNotice("All local data wiped.");
+          }}
+          className={cn(
+            "mt-3 inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-medium text-white transition",
+            confirmWipe ? "bg-red-500 hover:bg-red-400" : "bg-red-400/20 text-red-200 hover:bg-red-400/30",
+          )}
+        >
+          <Eraser size={14} /> {confirmWipe ? "Click again to confirm wipe" : "Wipe all local data"}
+        </button>
+      </div>
+    </div>
+  );
+}
+
+// ─── Modal shell ─────────────────────────────────────────────────────────────
+export function SettingsModal() {
+  const open = useStore((s) => s.settingsOpen);
+  const setOpen = useStore((s) => s.setSettingsOpen);
+  const tab = useStore((s) => s.settingsTab);
+
+  return (
+    <AnimatePresence>
+      {open && (
+        <motion.div
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          exit={{ opacity: 0 }}
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-3 backdrop-blur-sm sm:p-6"
+          onClick={() => setOpen(false)}
+        >
+          <motion.div
+            initial={{ opacity: 0, y: 16, scale: 0.98 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: 12, scale: 0.98 }}
+            transition={{ duration: 0.2 }}
+            onClick={(e) => e.stopPropagation()}
+            className="glass-strong flex max-h-[90vh] w-full max-w-3xl flex-col overflow-hidden rounded-[28px]"
+          >
+            <div className="flex items-center gap-3 border-b border-white/[0.08] px-5 py-4">
+              <h2 className="text-base font-semibold text-zinc-50">Settings</h2>
+              <span className="hidden rounded-full border border-emerald-300/25 bg-emerald-400/10 px-2 py-0.5 text-[11px] text-emerald-200 sm:inline">
+                Stored on this device only
+              </span>
+              <button
+                onClick={() => setOpen(false)}
+                className="ml-auto rounded-xl p-2 text-zinc-400 transition hover:bg-white/[0.07] hover:text-zinc-100"
+                aria-label="Close settings"
+              >
+                <X size={18} />
+              </button>
+            </div>
+
+            <div className="flex min-h-0 flex-1 flex-col sm:flex-row">
+              <nav className="flex shrink-0 gap-1 overflow-x-auto border-b border-white/[0.08] p-3 sm:w-52 sm:flex-col sm:border-b-0 sm:border-r">
+                {TABS.map((t) => (
+                  <button
+                    key={t.id}
+                    onClick={() => useStore.setState({ settingsTab: t.id })}
+                    className={cn(
+                      "inline-flex shrink-0 items-center gap-2 rounded-xl px-3 py-2 text-left text-[13px] transition",
+                      tab === t.id
+                        ? "bg-white/[0.09] font-medium text-zinc-50"
+                        : "text-zinc-400 hover:bg-white/[0.05] hover:text-zinc-200",
+                    )}
+                  >
+                    {t.icon} {t.label}
+                  </button>
+                ))}
+              </nav>
+
+              <div className="min-h-0 flex-1 overflow-y-auto p-5">
+                {tab === "providers" && (
+                  <>
+                    <ProviderCards />
+                    <CustomEndpoints />
+                  </>
+                )}
+                {tab === "preferences" && <Preferences />}
+                {tab === "personas" && <PersonasTab />}
+                {tab === "data" && <DataTab />}
+              </div>
+            </div>
+          </motion.div>
+        </motion.div>
+      )}
+    </AnimatePresence>
+  );
+}

@@ -1,0 +1,96 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --font-sans: ui-sans-system, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+}
+
+html, body {
+  height: 100%;
+}
+
+body {
+  @apply bg-[#090A0F] text-zinc-100 antialiased;
+  font-family: var(--font-sans);
+}
+
+html.light body {
+  @apply bg-[#EAEBF2] text-zinc-900;
+}
+
+/* Ambient mesh canvas */
+.mesh-canvas {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  overflow: hidden;
+  pointer-events: none;
+  background:
+    radial-gradient(900px 600px at 15% -10%, rgba(99, 102, 241, 0.28), transparent 60%),
+    radial-gradient(800px 560px at 85% 0%, rgba(34, 211, 238, 0.16), transparent 60%),
+    radial-gradient(1000px 700px at 50% 110%, rgba(168, 85, 247, 0.18), transparent 60%),
+    #090A0F;
+}
+html.light .mesh-canvas {
+  background:
+    radial-gradient(900px 600px at 15% -10%, rgba(99, 102, 241, 0.20), transparent 60%),
+    radial-gradient(800px 560px at 85% 0%, rgba(34, 211, 238, 0.16), transparent 60%),
+    radial-gradient(1000px 700px at 50% 110%, rgba(217, 70, 239, 0.12), transparent 60%),
+    #EAEBF2;
+}
+
+/* Frosted glass helpers */
+.glass {
+  @apply border border-white/[0.09] bg-white/[0.04] shadow-[0_8px_32px_rgba(0,0,0,0.4)] backdrop-blur-xl;
+}
+html.light .glass {
+  @apply border-black/[0.08] bg-white/70 shadow-[0_8px_32px_rgba(30,30,60,0.10)];
+}
+.glass-strong {
+  @apply border border-white/[0.10] bg-[#13151E]/70 shadow-[0_8px_32px_rgba(0,0,0,0.4)] backdrop-blur-xl;
+}
+html.light .glass-strong {
+  @apply border-black/[0.08] bg-white/80 shadow-[0_8px_32px_rgba(30,30,60,0.12)];
+}
+.glass-inset {
+  @apply border border-white/[0.07] bg-white/[0.03];
+}
+html.light .glass-inset {
+  @apply border-black/[0.06] bg-black/[0.03];
+}
+
+/* Slim scrollbars */
+*::-webkit-scrollbar { width: 8px; height: 8px; }
+*::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.14); border-radius: 8px; }
+*::-webkit-scrollbar-track { background: transparent; }
+html.light *::-webkit-scrollbar-thumb { background: rgba(0,0,0,0.16); }
+
+/* Markdown */
+.md-body { @apply text-[15px] leading-7 text-zinc-200; }
+html.light .md-body { @apply text-zinc-800; }
+.md-body p { @apply my-3; }
+.md-body p:first-child { margin-top: 0; }
+.md-body ul { @apply my-3 list-disc space-y-1.5 pl-6; }
+.md-body ol { @apply my-3 list-decimal space-y-1.5 pl-6; }
+.md-body h1 { @apply mb-3 mt-6 text-xl font-semibold; }
+.md-body h2 { @apply mb-2.5 mt-5 text-lg font-semibold; }
+.md-body h3 { @apply mb-2 mt-4 text-base font-semibold; }
+.md-body a { @apply text-indigo-300 underline decoration-indigo-300/40 underline-offset-2 hover:text-indigo-200; }
+html.light .md-body a { @apply text-indigo-600; }
+.md-body blockquote { @apply my-3 border-l-2 border-white/20 pl-4 italic text-zinc-400; }
+.md-body table { @apply my-4 w-full border-collapse text-sm; }
+.md-body th, .md-body td { @apply border border-white/10 px-3 py-1.5 text-left; }
+html.light .md-body th, html.light .md-body td { @apply border-black/10; }
+.md-body code:not(pre code) {
+  @apply rounded-md bg-white/[0.08] px-1.5 py-0.5 font-mono text-[0.85em] text-cyan-200;
+}
+html.light .md-body code:not(pre code) { @apply bg-black/[0.06] text-violet-700; }
+
+/* Streaming caret */
+.streaming-caret::after {
+  content: "▍";
+  margin-left: 2px;
+  animation: pulseGlow 1s ease-in-out infinite;
+  color: rgb(165 180 252);
+}
