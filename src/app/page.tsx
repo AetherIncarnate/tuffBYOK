@@ -1,8 +1,7 @@
 "use client";
 
 import { useEffect } from "react";
-import { motion } from "framer-motion";
-import { Code2, PenLine, Sparkles, Telescope } from "lucide-react";
+import { ArrowUpRight, Code2, PenLine, Telescope } from "lucide-react";
 import { useStore } from "@/store/useStore";
 import { Sidebar } from "@/components/Sidebar";
 import { TopBar } from "@/components/TopBar";
@@ -14,17 +13,17 @@ import { detectFamily } from "@/lib/models/detect";
 
 const SUGGESTIONS = [
   {
-    icon: <Code2 size={17} className="text-cyan-300" />,
+    icon: <Code2 size={15} />,
     title: "Explain like I'm a dev",
     prompt: "Explain how HTTPS/TLS works, with a short code-flavored analogy and a tiny diagram in text.",
   },
   {
-    icon: <PenLine size={17} className="text-violet-300" />,
+    icon: <PenLine size={15} />,
     title: "Draft something great",
     prompt: "Write a punchy product launch tweet thread for a frosted-glass AI chat app that runs entirely in the browser.",
   },
   {
-    icon: <Telescope size={17} className="text-amber-300" />,
+    icon: <Telescope size={15} />,
     title: "Think deeply",
     prompt: "Compare three ways to store app data client-side (localStorage, IndexedDB, OPFS). Trade-offs, limits, and when you'd pick each.",
   },
@@ -34,65 +33,58 @@ function EmptyState() {
   const send = useStore((s) => s.send);
   const activeModelId = useStore((s) => s.activeModelId);
   const activeProviderId = useStore((s) => s.activeProviderId);
-  const setSettingsOpen = useStore((s) => s.setSettingsOpen);
   const setModelPickerOpen = useStore((s) => s.setModelPickerOpen);
 
-  return (
-    <div className="flex flex-1 items-center justify-center overflow-y-auto px-4 py-10">
-      <div className="w-full max-w-2xl text-center">
-        <motion.div
-          initial={{ opacity: 0, y: 12 }}
-          animate={{ opacity: 1, y: 0 }}
-          className="mx-auto mb-6 flex h-16 w-16 items-center justify-center rounded-[22px] bg-gradient-to-br from-indigo-500 via-violet-500 to-cyan-400 shadow-[0_0_40px_rgba(129,140,248,0.5)]"
-        >
-          <BrandIcon family={detectFamily(activeModelId)} size={34} className="text-white" />
-        </motion.div>
-        <motion.h1
-          initial={{ opacity: 0, y: 12 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ delay: 0.05 }}
-          className="text-3xl font-semibold tracking-tight text-zinc-50 sm:text-4xl"
-        >
-          What should we build?
-        </motion.h1>
-        <p className="mx-auto mt-3 max-w-md text-sm leading-6 text-zinc-400">
-          You&apos;re chatting with{" "}
-          <button
-            onClick={() => setModelPickerOpen(true)}
-            className="font-medium text-indigo-300 underline-offset-2 hover:underline"
-          >
-            {activeModelId}
-          </button>{" "}
-          via {activeProviderId.startsWith("custom:") ? "your custom router" : activeProviderId}. Keys
-          never leave this browser; chats live in IndexedDB.
-        </p>
+  const providerLabel = activeProviderId.startsWith("custom:")
+    ? "your custom router"
+    : activeProviderId;
 
-        <div className="mt-8 grid gap-3 text-left sm:grid-cols-3">
-          {SUGGESTIONS.map((s, i) => (
-            <motion.button
+  return (
+    <div className="flex flex-1 justify-center overflow-y-auto px-4">
+      <div className="w-full max-w-xl pt-14 sm:pt-20">
+        <div className="flex items-center gap-3">
+          <BrandIcon family={detectFamily(activeModelId)} size={28} />
+          <div>
+            <h1 className="text-lg font-semibold tracking-tight text-zinc-50">
+              Start a conversation
+            </h1>
+            <p className="text-[13px] text-zinc-500">
+              {activeModelId} · via {providerLabel}.{" "}
+              <button
+                onClick={() => setModelPickerOpen(true)}
+                className="text-violet-300 underline-offset-2 hover:underline"
+              >
+                Change model
+              </button>
+            </p>
+          </div>
+        </div>
+
+        <div className="mt-6 flex flex-col gap-1.5">
+          {SUGGESTIONS.map((s) => (
+            <button
               key={s.title}
-              initial={{ opacity: 0, y: 14 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ delay: 0.1 + i * 0.07 }}
               onClick={() => void send(s.prompt)}
-              className="glass group rounded-3xl p-4 transition hover:bg-white/[0.07]"
+              className="glass-inset group flex items-center gap-3 rounded-[10px] px-3.5 py-2.5 text-left transition hover:border-white/[0.12] hover:bg-white/[0.05]"
             >
-              <span className="mb-3 flex">{s.icon}</span>
-              <span className="block text-sm font-semibold text-zinc-100">{s.title}</span>
-              <span className="mt-1 block text-xs leading-5 text-zinc-500 group-hover:text-zinc-400">
-                {s.prompt}
+              <span className="text-zinc-500 group-hover:text-violet-300">{s.icon}</span>
+              <span className="min-w-0 flex-1">
+                <span className="block truncate text-[13px] font-medium text-zinc-200">
+                  {s.title}
+                </span>
+                <span className="block truncate text-xs text-zinc-500">{s.prompt}</span>
               </span>
-            </motion.button>
+              <ArrowUpRight
+                size={14}
+                className="shrink-0 text-zinc-600 opacity-0 transition group-hover:opacity-100"
+              />
+            </button>
           ))}
         </div>
 
-        <button
-          onClick={() => setSettingsOpen(true, "providers")}
-          className="mt-8 inline-flex items-center gap-2 text-sm text-zinc-400 transition hover:text-zinc-100"
-        >
-          <Sparkles size={15} className="text-indigo-300" />
-          Connect more providers, routers &amp; models
-        </button>
+        <p className="mt-5 px-1 font-mono text-[11px] text-zinc-600">
+          Keys stay in this browser · chats in IndexedDB · ⌘K new chat
+        </p>
       </div>
     </div>
   );
@@ -109,7 +101,6 @@ export default function Home() {
 
   useEffect(() => {
     void boot();
-    // Mobile: start with sidebar hidden
     if (window.innerWidth < 768) setSidebarOpen(false);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);

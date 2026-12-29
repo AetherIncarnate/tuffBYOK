@@ -37,6 +37,18 @@ const TABS = [
   { id: "data", label: "Data & Backup", icon: <Database size={15} /> },
 ] as const;
 
+const PROVIDER_FAMILY: Record<string, ReturnType<typeof detectFamily>> = {
+  openai: "openai",
+  anthropic: "anthropic",
+  gemini: "google",
+  xai: "xai",
+  deepseek: "deepseek",
+  groq: "groq",
+  mistral: "mistral",
+  ollama: "ollama",
+  openrouter: "openrouter",
+};
+
 function Toggle({
   checked,
   onChange,
@@ -53,7 +65,7 @@ function Toggle({
       onClick={() => onChange(!checked)}
       className={cn(
         "relative h-6 w-11 shrink-0 rounded-full border transition",
-        checked ? "border-indigo-300/40 bg-indigo-500" : "border-white/15 bg-white/[0.08]",
+        checked ? "border-violet-300/40 bg-violet-500" : "border-white/15 bg-white/[0.08]",
       )}
     >
       {label && <span className="sr-only">{label}</span>}
@@ -73,7 +85,7 @@ function Toggle({
 function KeyInput({ value, onChange, placeholder }: { value: string; onChange: (v: string) => void; placeholder?: string }) {
   const [show, setShow] = useState(false);
   return (
-    <div className="glass-inset flex items-center gap-1 rounded-xl px-2.5">
+    <div className="glass-inset flex items-center gap-1 rounded-[10px] px-2.5">
       <input
         type={show ? "text" : "password"}
         value={value}
@@ -119,10 +131,10 @@ function ProviderCards() {
         const key = apiKeys[p.id] ?? "";
         const ready = p.requiresKey ? !!key : true;
         return (
-          <div key={p.id} className="glass-inset rounded-2xl p-4">
+          <div key={p.id} className="glass-inset rounded-[14px] p-4">
             <div className="flex items-start gap-3">
-              <div className="glass-inset flex h-10 w-10 shrink-0 items-center justify-center rounded-xl">
-                <BrandIcon family={detectFamily(p.id) === "generic" ? (p.id === "openrouter" ? "openrouter" : "generic") : detectFamily(p.id)} size={21} />
+              <div className="glass-inset flex h-10 w-10 shrink-0 items-center justify-center rounded-[10px]">
+                <BrandIcon family={PROVIDER_FAMILY[p.id] ?? detectFamily(p.id)} size={21} />
               </div>
               <div className="min-w-0 flex-1">
                 <div className="flex flex-wrap items-center gap-2">
@@ -154,7 +166,7 @@ function ProviderCards() {
                 <button
                   onClick={() => void sync(p.id)}
                   disabled={syncingId === p.id}
-                  className="inline-flex items-center gap-1.5 rounded-xl border border-white/12 bg-white/[0.05] px-3 py-2 text-xs text-zinc-200 transition hover:bg-white/[0.1] disabled:opacity-50"
+                  className="inline-flex items-center gap-1.5 rounded-[10px] border border-white/12 bg-white/[0.05] px-3 py-2 text-xs text-zinc-200 transition hover:bg-white/[0.1] disabled:opacity-50"
                 >
                   {syncingId === p.id ? <Loader2 size={13} className="animate-spin" /> : <RefreshCw size={13} />}
                   Fetch models
@@ -164,7 +176,7 @@ function ProviderCards() {
                     href={p.keyHelpUrl}
                     target="_blank"
                     rel="noreferrer"
-                    className="text-xs text-indigo-300 underline-offset-2 hover:underline"
+                    className="text-xs text-violet-300 underline-offset-2 hover:underline"
                   >
                     Get a key
                   </a>
@@ -239,11 +251,11 @@ function CustomEndpoints() {
     <div className="mt-6">
       <div className="mb-3 flex items-center justify-between">
         <h3 className="flex items-center gap-2 text-sm font-semibold text-zinc-100">
-          <Server size={15} className="text-cyan-300" /> Custom routers &amp; endpoints
+          <Server size={15} className="text-zinc-300" /> Custom routers &amp; endpoints
         </h3>
         <button
           onClick={() => setEditing(empty)}
-          className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-500 px-3 py-1.5 text-xs font-medium text-white transition hover:bg-indigo-400"
+          className="inline-flex items-center gap-1.5 rounded-[10px] bg-violet-500 px-3 py-1.5 text-xs font-medium text-white transition hover:bg-violet-400"
         >
           <Plus size={13} /> Add endpoint
         </button>
@@ -255,14 +267,14 @@ function CustomEndpoints() {
       </p>
 
       {endpoints.length === 0 && !editing && (
-        <p className="glass-inset rounded-2xl px-4 py-5 text-center text-[13px] text-zinc-500">
+        <p className="glass-inset rounded-[14px] px-4 py-5 text-center text-[13px] text-zinc-500">
           No custom endpoints yet.
         </p>
       )}
 
       <div className="flex flex-col gap-3">
         {endpoints.map((ep) => (
-          <div key={ep.id} className="glass-inset rounded-2xl p-4">
+          <div key={ep.id} className="glass-inset rounded-[14px] p-4">
             <div className="flex items-start gap-3">
               <BrandIcon family="openrouter" size={20} className="mt-1" />
               <div className="min-w-0 flex-1">
@@ -307,7 +319,7 @@ function CustomEndpoints() {
             initial={{ opacity: 0, y: 8 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0 }}
-            className="glass-strong mt-3 rounded-2xl p-4"
+            className="glass-strong mt-3 rounded-[14px] p-4"
           >
             <div className="grid gap-3 sm:grid-cols-2">
               <label className="block">
@@ -316,7 +328,7 @@ function CustomEndpoints() {
                   value={editing.name}
                   onChange={(e) => setEditing({ ...editing, name: e.target.value })}
                   placeholder="LiteLLM (local)"
-                  className="glass-inset w-full rounded-xl px-3 py-2 text-sm outline-none"
+                  className="glass-inset w-full rounded-[10px] px-3 py-2 text-sm outline-none"
                 />
               </label>
               <label className="block">
@@ -326,7 +338,7 @@ function CustomEndpoints() {
                   onChange={(e) => setEditing({ ...editing, baseUrl: e.target.value })}
                   placeholder="http://localhost:4000/v1"
                   spellCheck={false}
-                  className="glass-inset w-full rounded-xl px-3 py-2 font-mono text-[13px] outline-none"
+                  className="glass-inset w-full rounded-[10px] px-3 py-2 font-mono text-[13px] outline-none"
                 />
               </label>
             </div>
@@ -344,7 +356,7 @@ function CustomEndpoints() {
                 placeholder='{"x-portkey-api-key": "…"}'
                 rows={2}
                 spellCheck={false}
-                className="glass-inset w-full resize-none rounded-xl px-3 py-2 font-mono text-xs outline-none"
+                className="glass-inset w-full resize-none rounded-[10px] px-3 py-2 font-mono text-xs outline-none"
               />
             </label>
             <div className="mt-3 flex items-center justify-between">
@@ -353,10 +365,10 @@ function CustomEndpoints() {
             </div>
             {error && <p className="mt-2 text-xs text-red-300">{error}</p>}
             <div className="mt-3 flex justify-end gap-2">
-              <button onClick={() => setEditing(null)} className="rounded-xl px-3 py-2 text-xs text-zinc-400 hover:bg-white/[0.06]">
+              <button onClick={() => setEditing(null)} className="rounded-[10px] px-3 py-2 text-xs text-zinc-400 hover:bg-white/[0.06]">
                 Cancel
               </button>
-              <button onClick={save} className="rounded-xl bg-indigo-500 px-4 py-2 text-xs font-medium text-white hover:bg-indigo-400">
+              <button onClick={save} className="rounded-[10px] bg-violet-500 px-4 py-2 text-xs font-medium text-white hover:bg-violet-400">
                 Save endpoint
               </button>
             </div>
@@ -383,14 +395,14 @@ function Preferences() {
       title: "Appearance",
       desc: "Frosted glass, dark obsidian or crisp light.",
       control: (
-        <div className="flex overflow-hidden rounded-xl border border-white/12">
+        <div className="flex overflow-hidden rounded-[10px] border border-white/12">
           {(["dark", "light"] as const).map((t) => (
             <button
               key={t}
               onClick={() => setTheme(t)}
               className={cn(
                 "px-3.5 py-1.5 text-xs capitalize transition",
-                theme === t ? "bg-indigo-500 text-white" : "bg-white/[0.04] text-zinc-400 hover:text-zinc-100",
+                theme === t ? "bg-violet-500 text-white" : "bg-white/[0.04] text-zinc-400 hover:text-zinc-100",
               )}
             >
               {t}
@@ -414,7 +426,7 @@ function Preferences() {
   return (
     <div className="flex flex-col gap-3">
       {rows.map((r) => (
-        <div key={r.title} className="glass-inset flex items-center justify-between gap-4 rounded-2xl p-4">
+        <div key={r.title} className="glass-inset flex items-center justify-between gap-4 rounded-[14px] p-4">
           <div>
             <p className="text-sm font-medium text-zinc-100">{r.title}</p>
             <p className="mt-0.5 text-xs leading-5 text-zinc-500">{r.desc}</p>
@@ -422,7 +434,7 @@ function Preferences() {
           {r.control}
         </div>
       ))}
-      <div className="glass-inset rounded-2xl p-4">
+      <div className="glass-inset rounded-[14px] p-4">
         <div className="flex items-center justify-between">
           <p className="text-sm font-medium text-zinc-100">Temperature</p>
           <span className="rounded-md bg-white/[0.07] px-2 py-0.5 font-mono text-xs text-zinc-200">{temperature.toFixed(1)}</span>
@@ -435,7 +447,7 @@ function Preferences() {
           step={0.1}
           value={temperature}
           onChange={(e) => setTemperature(Number(e.target.value))}
-          className="mt-3 w-full accent-indigo-400"
+          className="mt-3 w-full accent-violet-400"
         />
         <div className="flex justify-between text-[11px] text-zinc-600">
           <span>Precise · 0</span>
@@ -474,11 +486,11 @@ function PersonasTab() {
         Edit them here or switch quickly from the composer bar.
       </p>
       {personas.map((p) => (
-        <div key={p.id} className="glass-inset rounded-2xl p-4">
+        <div key={p.id} className="glass-inset rounded-[14px] p-4">
           <div className="flex items-center gap-2">
             <p className="text-sm font-semibold text-zinc-100">{p.name}</p>
             {p.id === activePersonaId && (
-              <span className="rounded-md bg-indigo-400/15 px-1.5 py-0.5 text-[10px] font-medium text-indigo-200">
+              <span className="rounded-md bg-violet-400/15 px-1.5 py-0.5 text-[10px] font-medium text-violet-200">
                 active
               </span>
             )}
@@ -515,25 +527,25 @@ function PersonasTab() {
       ))}
 
       {draft ? (
-        <div className="glass-strong rounded-2xl p-4">
+        <div className="glass-strong rounded-[14px] p-4">
           <input
             value={draft.name}
             onChange={(e) => setDraft({ ...draft, name: e.target.value })}
             placeholder="Persona name"
-            className="glass-inset w-full rounded-xl px-3 py-2 text-sm outline-none"
+            className="glass-inset w-full rounded-[10px] px-3 py-2 text-sm outline-none"
           />
           <textarea
             value={draft.systemPrompt}
             onChange={(e) => setDraft({ ...draft, systemPrompt: e.target.value })}
             placeholder="System prompt…"
             rows={4}
-            className="glass-inset mt-2.5 w-full resize-none rounded-xl px-3 py-2 text-sm leading-6 outline-none"
+            className="glass-inset mt-2.5 w-full resize-none rounded-[10px] px-3 py-2 text-sm leading-6 outline-none"
           />
           <div className="mt-3 flex justify-end gap-2">
-            <button onClick={() => setDraft(null)} className="rounded-xl px-3 py-2 text-xs text-zinc-400 hover:bg-white/[0.06]">
+            <button onClick={() => setDraft(null)} className="rounded-[10px] px-3 py-2 text-xs text-zinc-400 hover:bg-white/[0.06]">
               Cancel
             </button>
-            <button onClick={save} className="rounded-xl bg-indigo-500 px-4 py-2 text-xs font-medium text-white hover:bg-indigo-400">
+            <button onClick={save} className="rounded-[10px] bg-violet-500 px-4 py-2 text-xs font-medium text-white hover:bg-violet-400">
               Save persona
             </button>
           </div>
@@ -541,7 +553,7 @@ function PersonasTab() {
       ) : (
         <button
           onClick={() => setDraft({ id: uid(), name: "", systemPrompt: "" })}
-          className="glass-inset flex items-center justify-center gap-2 rounded-2xl py-3.5 text-sm text-zinc-300 transition hover:bg-white/[0.06]"
+          className="glass-inset flex items-center justify-center gap-2 rounded-[14px] py-3.5 text-sm text-zinc-300 transition hover:bg-white/[0.06]"
         >
           <Plus size={15} /> New persona
         </button>
@@ -597,7 +609,7 @@ function DataTab() {
 
   return (
     <div className="flex flex-col gap-3">
-      <div className="glass-inset rounded-2xl p-4 text-xs leading-6 text-zinc-400">
+      <div className="glass-inset rounded-[14px] p-4 text-xs leading-6 text-zinc-400">
         <p className="mb-1 text-sm font-semibold text-zinc-100">Where your data lives</p>
         Chats, messages, attachments and thinking traces are stored in <strong className="text-zinc-200">IndexedDB</strong> on
         this device. API keys, custom endpoints, model choice and preferences live in{" "}
@@ -605,22 +617,22 @@ function DataTab() {
         provider/router you pick (and the optional CORS proxy, which forwards without storing).
       </div>
 
-      <div className="glass-inset rounded-2xl p-4">
+      <div className="glass-inset rounded-[14px] p-4">
         <p className="text-sm font-semibold text-zinc-100">Backup</p>
         <p className="mt-1 text-xs leading-5 text-zinc-500">
           Export everything — chats + settings — as one JSON file. The file includes API keys; store it safely.
         </p>
-        {notice && <p className="mt-2 text-xs text-cyan-200">{notice}</p>}
+        {notice && <p className="mt-2 text-xs text-zinc-200">{notice}</p>}
         <div className="mt-3 flex flex-wrap gap-2">
           <button
             onClick={() => void doExport()}
-            className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-500 px-3.5 py-2 text-xs font-medium text-white transition hover:bg-indigo-400"
+            className="inline-flex items-center gap-1.5 rounded-[10px] bg-violet-500 px-3.5 py-2 text-xs font-medium text-white transition hover:bg-violet-400"
           >
             <Download size={14} /> Export JSON backup
           </button>
           <button
             onClick={() => fileRef.current?.click()}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-white/12 bg-white/[0.05] px-3.5 py-2 text-xs text-zinc-200 transition hover:bg-white/[0.1]"
+            className="inline-flex items-center gap-1.5 rounded-[10px] border border-white/12 bg-white/[0.05] px-3.5 py-2 text-xs text-zinc-200 transition hover:bg-white/[0.1]"
           >
             <Upload size={14} /> Import backup…
           </button>
@@ -637,7 +649,7 @@ function DataTab() {
         </div>
       </div>
 
-      <div className="rounded-2xl border border-red-400/20 bg-red-400/[0.05] p-4">
+      <div className="rounded-[14px] border border-red-400/20 bg-red-400/[0.05] p-4">
         <p className="text-sm font-semibold text-red-200">Danger zone</p>
         <p className="mt-1 text-xs leading-5 text-zinc-400">
           Delete every chat (IndexedDB) and reset all settings and keys (localStorage) on this device.
@@ -654,7 +666,7 @@ function DataTab() {
             setNotice("All local data wiped.");
           }}
           className={cn(
-            "mt-3 inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-medium text-white transition",
+            "mt-3 inline-flex items-center gap-1.5 rounded-[10px] px-3.5 py-2 text-xs font-medium text-white transition",
             confirmWipe ? "bg-red-500 hover:bg-red-400" : "bg-red-400/20 text-red-200 hover:bg-red-400/30",
           )}
         >
@@ -696,7 +708,7 @@ export function SettingsModal() {
               </span>
               <button
                 onClick={() => setOpen(false)}
-                className="ml-auto rounded-xl p-2 text-zinc-400 transition hover:bg-white/[0.07] hover:text-zinc-100"
+                className="ml-auto rounded-[10px] p-2 text-zinc-400 transition hover:bg-white/[0.07] hover:text-zinc-100"
                 aria-label="Close settings"
               >
                 <X size={18} />
@@ -710,7 +722,7 @@ export function SettingsModal() {
                     key={t.id}
                     onClick={() => useStore.setState({ settingsTab: t.id })}
                     className={cn(
-                      "inline-flex shrink-0 items-center gap-2 rounded-xl px-3 py-2 text-left text-[13px] transition",
+                      "inline-flex shrink-0 items-center gap-2 rounded-[10px] px-3 py-2 text-left text-[13px] transition",
                       tab === t.id
                         ? "bg-white/[0.09] font-medium text-zinc-50"
                         : "text-zinc-400 hover:bg-white/[0.05] hover:text-zinc-200",

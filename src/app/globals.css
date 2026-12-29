@@ -2,59 +2,56 @@
 @tailwind components;
 @tailwind utilities;
 
-:root {
-  --font-sans: ui-sans-system, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
-}
+/*
+  TuffBYOK design system — restrained, Linear/Raycast-inspired.
+  - One primary accent: violet. Semantic: green (success), amber (warning),
+    red (error). Everything else is neutral grayscale.
+  - Flat near-black canvas. No decorative gradients or glows.
+  - Radius scale: 6px controls · 10px inputs · 14px cards · 18px containers.
+  - Type: Geist Sans / Geist Mono, tight tracking on headings.
+*/
 
 html, body {
   height: 100%;
 }
 
 body {
-  @apply bg-[#090A0F] text-zinc-100 antialiased;
-  font-family: var(--font-sans);
+  @apply bg-[#0A0A0B] text-zinc-100 antialiased;
+  font-family: var(--font-geist-sans), ui-sans-system, -apple-system, "Segoe UI", Roboto, sans-serif;
+  letter-spacing: -0.011em;
 }
 
 html.light body {
-  @apply bg-[#EAEBF2] text-zinc-900;
+  @apply bg-[#F4F4F5] text-zinc-900;
 }
 
-/* Ambient mesh canvas */
+/* Flat canvas — no mesh gradients, no decorative glow */
 .mesh-canvas {
   position: fixed;
   inset: 0;
   z-index: 0;
-  overflow: hidden;
   pointer-events: none;
-  background:
-    radial-gradient(900px 600px at 15% -10%, rgba(99, 102, 241, 0.28), transparent 60%),
-    radial-gradient(800px 560px at 85% 0%, rgba(34, 211, 238, 0.16), transparent 60%),
-    radial-gradient(1000px 700px at 50% 110%, rgba(168, 85, 247, 0.18), transparent 60%),
-    #090A0F;
+  background: #0a0a0b;
 }
 html.light .mesh-canvas {
-  background:
-    radial-gradient(900px 600px at 15% -10%, rgba(99, 102, 241, 0.20), transparent 60%),
-    radial-gradient(800px 560px at 85% 0%, rgba(34, 211, 238, 0.16), transparent 60%),
-    radial-gradient(1000px 700px at 50% 110%, rgba(217, 70, 239, 0.12), transparent 60%),
-    #EAEBF2;
+  background: #f4f4f5;
 }
 
-/* Frosted glass helpers */
+/* Frosted surfaces (subtle blur, restrained shadow, hairline borders) */
 .glass {
-  @apply border border-white/[0.09] bg-white/[0.04] shadow-[0_8px_32px_rgba(0,0,0,0.4)] backdrop-blur-xl;
+  @apply border border-white/[0.07] bg-[#131315]/85 shadow-none backdrop-blur-md;
 }
 html.light .glass {
-  @apply border-black/[0.08] bg-white/70 shadow-[0_8px_32px_rgba(30,30,60,0.10)];
+  @apply border-black/[0.08] bg-white/85;
 }
 .glass-strong {
-  @apply border border-white/[0.10] bg-[#13151E]/70 shadow-[0_8px_32px_rgba(0,0,0,0.4)] backdrop-blur-xl;
+  @apply border border-white/[0.08] bg-[#101012]/95 shadow-[0_16px_48px_rgba(0,0,0,0.45)] backdrop-blur-md;
 }
 html.light .glass-strong {
-  @apply border-black/[0.08] bg-white/80 shadow-[0_8px_32px_rgba(30,30,60,0.12)];
+  @apply border-black/[0.08] bg-white/95 shadow-[0_16px_48px_rgba(20,20,30,0.12)];
 }
 .glass-inset {
-  @apply border border-white/[0.07] bg-white/[0.03];
+  @apply border border-white/[0.06] bg-white/[0.03];
 }
 html.light .glass-inset {
   @apply border-black/[0.06] bg-black/[0.03];
@@ -62,9 +59,9 @@ html.light .glass-inset {
 
 /* Slim scrollbars */
 *::-webkit-scrollbar { width: 8px; height: 8px; }
-*::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.14); border-radius: 8px; }
+*::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.12); border-radius: 8px; }
 *::-webkit-scrollbar-track { background: transparent; }
-html.light *::-webkit-scrollbar-thumb { background: rgba(0,0,0,0.16); }
+html.light *::-webkit-scrollbar-thumb { background: rgba(0,0,0,0.14); }
 
 /* Markdown */
 .md-body { @apply text-[15px] leading-7 text-zinc-200; }
@@ -73,24 +70,25 @@ html.light .md-body { @apply text-zinc-800; }
 .md-body p:first-child { margin-top: 0; }
 .md-body ul { @apply my-3 list-disc space-y-1.5 pl-6; }
 .md-body ol { @apply my-3 list-decimal space-y-1.5 pl-6; }
-.md-body h1 { @apply mb-3 mt-6 text-xl font-semibold; }
-.md-body h2 { @apply mb-2.5 mt-5 text-lg font-semibold; }
-.md-body h3 { @apply mb-2 mt-4 text-base font-semibold; }
-.md-body a { @apply text-indigo-300 underline decoration-indigo-300/40 underline-offset-2 hover:text-indigo-200; }
-html.light .md-body a { @apply text-indigo-600; }
-.md-body blockquote { @apply my-3 border-l-2 border-white/20 pl-4 italic text-zinc-400; }
+.md-body h1 { @apply mb-3 mt-6 text-xl font-semibold tracking-tight; }
+.md-body h2 { @apply mb-2.5 mt-5 text-lg font-semibold tracking-tight; }
+.md-body h3 { @apply mb-2 mt-4 text-base font-semibold tracking-tight; }
+.md-body a { @apply text-violet-300 underline decoration-violet-300/30 underline-offset-2 hover:text-violet-200; }
+html.light .md-body a { @apply text-violet-600; }
+.md-body blockquote { @apply my-3 border-l-2 border-white/15 pl-4 text-zinc-400; }
+html.light .md-body blockquote { @apply border-black/15; }
 .md-body table { @apply my-4 w-full border-collapse text-sm; }
-.md-body th, .md-body td { @apply border border-white/10 px-3 py-1.5 text-left; }
-html.light .md-body th, html.light .md-body td { @apply border-black/10; }
+.md-body th, .md-body td { @apply border border-white/[0.08] px-3 py-1.5 text-left; }
+html.light .md-body th, html.light .md-body td { @apply border-black/[0.08]; }
 .md-body code:not(pre code) {
-  @apply rounded-md bg-white/[0.08] px-1.5 py-0.5 font-mono text-[0.85em] text-cyan-200;
+  @apply rounded-[6px] bg-white/[0.07] px-1.5 py-0.5 font-mono text-[0.85em] text-zinc-100;
 }
-html.light .md-body code:not(pre code) { @apply bg-black/[0.06] text-violet-700; }
+html.light .md-body code:not(pre code) { @apply bg-black/[0.05] text-zinc-900; }
 
-/* Streaming caret */
+/* Streaming caret (primary accent only) */
 .streaming-caret::after {
   content: "▍";
   margin-left: 2px;
   animation: pulseGlow 1s ease-in-out infinite;
-  color: rgb(165 180 252);
+  color: rgb(167 139 250);
 }
