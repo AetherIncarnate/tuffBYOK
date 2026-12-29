@@ -134,7 +134,7 @@ export function SignInModal({
                     {oauthBusy === "google" ? (
                       <Loader2 size={16} className="animate-spin" />
                     ) : (
-                      <BrandIcon family="google" size={18} />
+                      <BrandIcon family="google" size={18} useGoogleLogo />
                     )}
                     Continue with Google
                   </button>
