@@ -43,7 +43,7 @@ function EmptyState() {
     <div className="flex flex-1 justify-center overflow-y-auto px-4">
       <div className="w-full max-w-xl pt-14 sm:pt-20">
         <div className="flex items-center gap-3">
-          <BrandIcon family={detectFamily(activeModelId)} size={28} />
+          <BrandIcon family={detectFamily(activeModelId)} size={28} modelId={activeModelId} />
           <div>
             <h1 className="text-lg font-semibold tracking-tight text-zinc-50">
               Start a conversation

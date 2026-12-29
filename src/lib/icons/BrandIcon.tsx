@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { ModelFamily } from "../models/detect";
 import { useStore } from "@/store/useStore";
 import { cn } from "@/lib/utils/cn";
@@ -17,6 +17,7 @@ import { cn } from "@/lib/utils/cn";
 const FAMILY_DOMAINS: Partial<Record<ModelFamily, string>> = {
   openai: "openai.com",
   anthropic: "anthropic.com",
+  claude: "claude.ai",
   google: "google.com",
   xai: "x.ai",
   deepseek: "deepseek.com",
@@ -25,6 +26,7 @@ const FAMILY_DOMAINS: Partial<Record<ModelFamily, string>> = {
   meta: "meta.com",
   qwen: "qwen.ai",
   ollama: "ollama.com",
+  zhipu: "z.ai",
   openrouter: "openrouter.ai",
   literouter: "literouter.com",
   linkapi: "linkapi.ai",
@@ -33,6 +35,7 @@ const FAMILY_DOMAINS: Partial<Record<ModelFamily, string>> = {
 const FAMILY_LABELS: Record<ModelFamily, string> = {
   openai: "OpenAI",
   anthropic: "Anthropic",
+  claude: "Claude",
   google: "Google",
   xai: "xAI",
   deepseek: "DeepSeek",
@@ -41,6 +44,7 @@ const FAMILY_LABELS: Record<ModelFamily, string> = {
   meta: "Meta",
   qwen: "Qwen",
   ollama: "Ollama",
+  zhipu: "GLM",
   openrouter: "OpenRouter",
   literouter: "LiteRouter",
   linkapi: "LinkAPI",
@@ -72,21 +76,29 @@ export function BrandIcon({
   family,
   size = 18,
   className,
+  modelId,
 }: {
   family: ModelFamily;
   size?: number;
   className?: string;
+  /** used for the fallback monogram initial on manual/generic model IDs */
+  modelId?: string;
 }) {
   const theme = useStore((s) => s.theme);
   const [failed, setFailed] = useState(false);
   const url = logoUrlForFamily(family, 96, theme === "dark");
+  // Reset failure state when the resolved logo changes (e.g. switching
+  // to a manually-entered model ID) so the new logo gets a chance to load.
+  useEffect(() => {
+    setFailed(false);
+  }, [url]);
 
   if (url && !failed) {
     return (
       // eslint-disable-next-line @next/next/no-img-element
       <img
         src={url}
-        alt={`${FAMILY_LABELS[family]} logo`}
+        alt={`${modelId ?? FAMILY_LABELS[family]} logo`}
         width={size}
         height={size}
         loading="lazy"
@@ -97,19 +109,24 @@ export function BrandIcon({
     );
   }
 
-  // Neutral monogram fallback (no token configured, or logo missing)
+  // Neutral monogram fallback (no token configured, or logo missing).
+  // For manual/generic model IDs, initial from the model ID itself.
   const label = FAMILY_LABELS[family];
+  const initial =
+    family === "generic" && modelId
+      ? (modelId.split("/").pop() ?? modelId).replace(/^[^a-zA-Z0-9]+/, "").charAt(0).toUpperCase() || "M"
+      : label.charAt(0);
   return (
     <span
-      title={label}
-      aria-label={label}
+      title={modelId ?? label}
+      aria-label={modelId ?? label}
       className={cn(
         "flex shrink-0 items-center justify-center rounded-[22%] border border-white/[0.08] bg-white/[0.06] font-semibold text-zinc-300 dark:border-white/[0.08]",
         className,
       )}
       style={{ width: size, height: size, fontSize: Math.max(9, size * 0.52) }}
     >
-      {label.charAt(0)}
+      {initial}
     </span>
   );
 }
