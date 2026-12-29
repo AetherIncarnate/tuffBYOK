@@ -6,8 +6,10 @@ import remarkGfm from "remark-gfm";
 import remarkMath from "remark-math";
 import rehypeKatex from "rehype-katex";
 import rehypeHighlight from "rehype-highlight";
+import { all as allLanguages } from "lowlight";
 import { motion, AnimatePresence } from "framer-motion";
 import {
+  ArrowDown,
   Brain,
   Check,
   ChevronDown,
@@ -20,6 +22,7 @@ import {
   TriangleAlert,
   Wallet,
   WifiOff,
+  X,
   Clock,
   Gauge,
   FileWarning,
@@ -27,7 +30,7 @@ import {
   ServerOff,
   ShieldOff,
 } from "lucide-react";
-import type { ChatMessage, MessageError } from "@/lib/types";
+import type { ChatMessage, MediaPart, MessageError } from "@/lib/types";
 import { useStore } from "@/store/useStore";
 import { BrandIcon } from "@/lib/icons/BrandIcon";
 import { detectFamily } from "@/lib/models/detect";
@@ -78,7 +81,7 @@ export function MarkdownContent({ content, streaming }: { content: string; strea
     <div className={cn("md-body", streaming && "streaming-caret")}>
       <ReactMarkdown
         remarkPlugins={[remarkGfm, remarkMath]}
-        rehypePlugins={[rehypeHighlight, rehypeKatex]}
+        rehypePlugins={[rehypeHighlight({ languages: allLanguages, detect: true }), rehypeKatex]}
         components={{
           pre: ({ children }: any) => <CodeBlock>{children}</CodeBlock>,
           code: ({ children, ...props }: any) => {
@@ -96,7 +99,13 @@ export function MarkdownContent({ content, streaming }: { content: string; strea
           ),
           img: ({ src, alt }: any) => (
             // eslint-disable-next-line @next/next/no-img-element
-            <img src={src} alt={alt ?? ""} className="my-3 max-w-full rounded-[10px] border border-white/[0.08]" />
+            <img
+              src={src}
+              alt={alt ?? ""}
+              title="Open full size"
+              onClick={() => typeof src === "string" && window.open(src, "_blank", "noopener")}
+              className="my-3 max-w-full cursor-zoom-in rounded-[10px] border border-white/[0.08]"
+            />
           ),
           a: ({ children, href }: any) => (
             <a href={href} target="_blank" rel="noreferrer noopener">
@@ -363,6 +372,73 @@ function ErrorCallout({ message }: { message: ChatMessage }) {
   );
 }
 
+// ─── Generated media (images / video / audio) ───────────────────────────────
+function MediaGallery({ media }: { media: MediaPart[] }) {
+  const [lightbox, setLightbox] = useState<string | null>(null);
+  const images = media.filter((m) => m.kind === "image");
+  const videos = media.filter((m) => m.kind === "video");
+  const audios = media.filter((m) => m.kind === "audio");
+  const srcOf = (m: MediaPart) => m.dataUrl ?? m.url ?? "";
+
+  return (
+    <div className="mt-3 flex flex-col gap-3">
+      {images.length > 0 && (
+        <div className={cn("grid gap-2", images.length > 1 ? "grid-cols-2" : "max-w-md grid-cols-1")}>
+          {images.map((m, i) => (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img
+              key={`img-${i}`}
+              src={srcOf(m)}
+              alt="Generated image"
+              title="Click to enlarge"
+              onClick={() => setLightbox(srcOf(m))}
+              className="w-full cursor-zoom-in rounded-[10px] border border-white/[0.08] object-cover transition hover:brightness-105"
+            />
+          ))}
+        </div>
+      )}
+      {videos.map((m, i) => (
+        <video
+          key={`vid-${i}`}
+          controls
+          playsInline
+          preload="metadata"
+          src={srcOf(m)}
+          className="w-full max-w-lg rounded-[10px] border border-white/[0.08] bg-black"
+        />
+      ))}
+      {audios.map((m, i) => (
+        <audio key={`aud-${i}`} controls preload="metadata" src={srcOf(m)} className="w-full max-w-md" />
+      ))}
+
+      <AnimatePresence>
+        {lightbox && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 p-4 backdrop-blur-sm"
+            onClick={() => setLightbox(null)}
+          >
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src={lightbox}
+              alt="Generated image, enlarged"
+              className="max-h-[90vh] max-w-full rounded-[14px] border border-white/10 object-contain"
+            />
+            <button
+              className="absolute right-4 top-4 rounded-[8px] border border-white/15 bg-white/[0.06] p-2 text-zinc-200 backdrop-blur transition hover:bg-white/[0.12]"
+              aria-label="Close"
+            >
+              <X size={17} />
+            </button>
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </div>
+  );
+}
+
 // ─── Single message ──────────────────────────────────────────────────────────
 function SmallAction({
   title,
@@ -529,6 +605,10 @@ function MessageBubble({ message, isLast }: { message: ChatMessage; isLast: bool
           </div>
         ) : null}
 
+        {!message.error && message.media && message.media.length > 0 && (
+          <MediaGallery media={message.media} />
+        )}
+
         {!isStreaming && !message.error && message.content && (
           <div className="mt-2 flex flex-wrap items-center gap-1">
             <SmallAction title="Copy response" onClick={() => void copyContent()}>
@@ -590,13 +670,49 @@ export function MessageList() {
     if (distance < 200) el.scrollTop = el.scrollHeight;
   }, [messages.length, lastLen, lastReasoningLen]);
 
+  const streamingId = useStore((s) => s.streamingMessageId);
+  const [showJump, setShowJump] = useState(false);
+  const onScroll = () => {
+    const el = scrollRef.current;
+    if (!el) return;
+    const distance = el.scrollHeight - el.scrollTop - el.clientHeight;
+    setShowJump(distance > 420);
+  };
+  const jumpToLatest = () => {
+    const el = scrollRef.current;
+    if (!el) return;
+    el.scrollTo({ top: el.scrollHeight, behavior: "smooth" });
+    setShowJump(false);
+  };
+
   return (
-    <div ref={scrollRef} className="flex-1 overflow-y-auto">
-      <div className="mx-auto flex w-full max-w-3xl flex-col gap-7 px-4 pb-10 pt-6 sm:px-6">
-        {messages.map((m, i) => (
-          <MessageBubble key={m.id} message={m} isLast={i === messages.length - 1} />
-        ))}
+    <div className="relative min-h-0 flex-1">
+      <div ref={scrollRef} onScroll={onScroll} className="absolute inset-0 overflow-y-auto">
+        <div className="mx-auto flex w-full max-w-3xl flex-col gap-7 px-4 pb-10 pt-6 sm:px-6">
+          {messages.map((m, i) => (
+            <MessageBubble key={m.id} message={m} isLast={i === messages.length - 1} />
+          ))}
+        </div>
       </div>
+      <AnimatePresence>
+        {showJump && (
+          <motion.button
+            initial={{ opacity: 0, y: 8 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: 8 }}
+            transition={{ duration: 0.16 }}
+            onClick={jumpToLatest}
+            className="glass-strong absolute bottom-4 right-4 z-20 inline-flex items-center gap-2 rounded-[10px] px-3 py-2 text-xs font-medium text-zinc-100 transition hover:border-violet-400/30"
+            title="Jump to latest message"
+          >
+            {streamingId && (
+              <span className="h-1.5 w-1.5 animate-pulseGlow rounded-full bg-violet-300" />
+            )}
+            <ArrowDown size={14} />
+            Latest
+          </motion.button>
+        )}
+      </AnimatePresence>
     </div>
   );
 }

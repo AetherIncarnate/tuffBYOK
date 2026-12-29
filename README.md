@@ -90,9 +90,15 @@ Your keys and chats are **never** stored on Vercel — they live in the visitor'
 - **CORS proxy** — per-provider “Use Vercel Proxy for CORS” toggle routes requests
   through the stateless `/api/proxy` Edge route (forwards only; never logs or stores keys).
 - **Markdown** — full GFM (tables, task lists, strikethrough, autolinks), LaTeX
-  math (`$…$` inline and `$$…$$` block, via remark-math + KaTeX), syntax-
-  highlighted code blocks with language label and 1-click copy, image attachments
+  math (`$…$` inline and `$$…$$` block, via remark-math + KaTeX), syntax
+  highlighting for **all** highlight.js grammars (190+ languages, auto-detection for
+  unlabeled fences) with language label and 1-click copy, image attachments
   for vision models, copy/regenerate/edit-&-branch on messages.
+- **Generated media** — image models (`gpt-image-1`, `dall-e-3`, Gemini flash-image,
+  router image models) render inline with a lightbox; video/audio returned by models
+  plays inline; optional **audio replies** (Settings → Preferences, OpenAI audio
+  models) stream spoken answers with voice selection. A floating **Latest** button
+  appears whenever you scroll up in a long thread.
 - **Personas** — system-prompt presets from the composer (coding pair, concise expert…),
   fully editable in Settings.
 

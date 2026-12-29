@@ -39,6 +39,8 @@ export interface Settings {
   temperature: number;
   thinkingEnabled: boolean;
   collapseThinkingWhenDone: boolean;
+  audioReplies: boolean;
+  audioVoice: string;
 }
 
 export const DEFAULT_PERSONAS: Persona[] = [
@@ -77,6 +79,8 @@ const initialSettings: Settings = {
   temperature: 0.7,
   thinkingEnabled: true,
   collapseThinkingWhenDone: true,
+  audioReplies: false,
+  audioVoice: "alloy",
 };
 
 // ─── Runtime state (not persisted) ───────────────────────────────────────────
@@ -125,6 +129,8 @@ interface Actions {
   setTemperature(n: number): void;
   setThinkingEnabled(v: boolean): void;
   setCollapseThinking(v: boolean): void;
+  setAudioReplies(v: boolean): void;
+  setAudioVoice(v: string): void;
   setActivePersona(id: string): void;
   upsertPersona(p: Persona): void;
   deletePersona(id: string): void;
@@ -443,6 +449,12 @@ export const useStore = create<Store>()(
       setCollapseThinking(v) {
         set({ collapseThinkingWhenDone: v });
       },
+      setAudioReplies(v) {
+        set({ audioReplies: v });
+      },
+      setAudioVoice(v) {
+        set({ audioVoice: v });
+      },
       setActivePersona(id) {
         set({ activePersonaId: id });
       },
@@ -495,6 +507,8 @@ export const useStore = create<Store>()(
           temperature: r.temperature ?? 0.7,
           thinkingEnabled: r.thinkingEnabled ?? true,
           collapseThinkingWhenDone: r.collapseThinkingWhenDone ?? true,
+          audioReplies: r.audioReplies ?? false,
+          audioVoice: r.audioVoice ?? "alloy",
         });
       },
 
@@ -527,6 +541,8 @@ export const useStore = create<Store>()(
         temperature: state.temperature,
         thinkingEnabled: state.thinkingEnabled,
         collapseThinkingWhenDone: state.collapseThinkingWhenDone,
+        audioReplies: state.audioReplies,
+        audioVoice: state.audioVoice,
       }),
     },
   ),
@@ -564,6 +580,8 @@ async function streamInto(threadId: string, assistantId: string) {
     }));
 
   abortController = new AbortController();
+  const mediaParts: NonNullable<ChatMessage["media"]> = [];
+  let audioB64 = "";
   const startedAt = Date.now();
   let thinkingStartedAt: number | undefined;
   let lastFlush = 0;
@@ -587,6 +605,7 @@ async function streamInto(threadId: string, assistantId: string) {
       system: thread?.systemPrompt || undefined,
       temperature: s.temperature,
       thinkingEnabled: s.thinkingEnabled,
+      audioVoice: s.audioReplies ? s.audioVoice : undefined,
       signal: abortController.signal,
     })) {
       if (chunk.reasoning) {
@@ -600,12 +619,18 @@ async function streamInto(threadId: string, assistantId: string) {
         current.content += chunk.content;
       }
       if (chunk.usage) current.tokens = chunk.usage;
+      if (chunk.media?.length) {
+        mediaParts.push(...chunk.media);
+        current.media = [...mediaParts];
+      }
+      if (chunk.audioData) audioB64 += chunk.audioData;
       patch({
         content: current.content,
         reasoning: current.reasoning,
         thinkingStartedAt,
         thinkingMs: current.thinkingMs,
         tokens: current.tokens,
+        media: current.media ? [...current.media] : undefined,
       });
       const now = Date.now();
       if (now - lastFlush > 120) {
@@ -631,6 +656,14 @@ async function streamInto(threadId: string, assistantId: string) {
     current.error = classified;
     patch({ error: classified, content: current.content, reasoning: current.reasoning });
   } finally {
+    if (audioB64) {
+      mediaParts.push({
+        kind: "audio",
+        dataUrl: `data:audio/wav;base64,${audioB64}`,
+        mime: "audio/wav",
+      });
+    }
+    if (mediaParts.length) current.media = [...mediaParts];
     if (current.thinkingMs === undefined && thinkingStartedAt) {
       current.thinkingMs = Date.now() - thinkingStartedAt;
     }

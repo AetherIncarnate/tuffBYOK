@@ -88,6 +88,8 @@ export const PROVIDERS: ProviderDef[] = [
       m("o3", { contextLength: 200000 }),
       m("o4-mini", { contextLength: 200000 }),
       m("gpt-4.5-preview", { contextLength: 128000 }),
+      m("gpt-image-1"),
+      m("dall-e-3"),
     ],
   },
   {
@@ -119,6 +121,7 @@ export const PROVIDERS: ProviderDef[] = [
       m("gemini-2.5-pro", { contextLength: 1048576 }),
       m("gemini-2.5-flash", { contextLength: 1048576 }),
       m("gemini-2.0-flash", { contextLength: 1048576 }),
+      m("gemini-2.5-flash-image", { contextLength: 32768 }),
     ],
   },
   {

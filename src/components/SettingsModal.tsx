@@ -391,6 +391,10 @@ function Preferences() {
   const setThinkingEnabled = useStore((s) => s.setThinkingEnabled);
   const collapse = useStore((s) => s.collapseThinkingWhenDone);
   const setCollapse = useStore((s) => s.setCollapseThinking);
+  const audioReplies = useStore((s) => s.audioReplies);
+  const setAudioReplies = useStore((s) => s.setAudioReplies);
+  const audioVoice = useStore((s) => s.audioVoice);
+  const setAudioVoice = useStore((s) => s.setAudioVoice);
 
   const rows: Array<{ title: string; desc: string; control: React.ReactNode }> = [
     {
@@ -417,6 +421,28 @@ function Preferences() {
       title: "Request thinking / reasoning",
       desc: "Ask models for reasoning tokens (Anthropic extended thinking, OpenRouter reasoning, Gemini thoughts).",
       control: <Toggle checked={thinkingEnabled} onChange={setThinkingEnabled} label="Thinking" />,
+    },
+    {
+      title: "Audio replies (spoken)",
+      desc: "Ask the model to reply with audio (OpenAI audio models like gpt-4o-audio-preview). Playback appears inline in the chat.",
+      control: (
+        <span className="flex items-center gap-2">
+          <select
+            value={audioVoice}
+            onChange={(e) => setAudioVoice(e.target.value)}
+            disabled={!audioReplies}
+            className="rounded-[8px] border border-white/10 bg-white/[0.05] px-2 py-1.5 text-xs text-zinc-200 outline-none disabled:opacity-40"
+            title="Voice"
+          >
+            {["alloy", "echo", "fable", "onyx", "nova", "shimmer"].map((v) => (
+              <option key={v} value={v} className="bg-[#141416]">
+                {v}
+              </option>
+            ))}
+          </select>
+          <Toggle checked={audioReplies} onChange={setAudioReplies} label="Audio replies" />
+        </span>
+      ),
     },
     {
       title: "Auto-collapse thought process",
@@ -590,6 +616,8 @@ function DataTab() {
       temperature: state.temperature,
       thinkingEnabled: state.thinkingEnabled,
       collapseThinkingWhenDone: state.collapseThinkingWhenDone,
+      audioReplies: state.audioReplies,
+      audioVoice: state.audioVoice,
     };
     downloadBackup(serializeBackup(settings, threads, messages));
     setNotice(`Exported ${threads.length} chats and ${messages.length} messages. Treat the file as secret — it contains your API keys.`);
