@@ -583,6 +583,7 @@ function DataTab() {
       activeProviderId: state.activeProviderId,
       activeModelId: state.activeModelId,
       modelCache: state.modelCache,
+      recentModels: state.recentModels,
       personas: state.personas,
       activePersonaId: state.activePersonaId,
       theme: state.theme,

@@ -1,5 +1,6 @@
 import type { ProviderAdapter } from "./ProviderAdapter";
 import { ensureOk, fetchVia, readSse } from "./http";
+import { ProviderError } from "../errors";
 import { inferCapabilities } from "../models/detect";
 
 /**
@@ -77,6 +78,13 @@ export const geminiAdapter: ProviderAdapter = {
     await ensureOk(res);
 
     for await (const evt of readSse(res)) {
+      if (evt?.error) {
+        throw new ProviderError(
+          evt.error?.message ?? "Gemini stream error",
+          evt.error?.code ? Number(evt.error.code) || undefined : undefined,
+          evt,
+        );
+      }
       const parts: any[] = evt?.candidates?.[0]?.content?.parts ?? [];
       for (const part of parts) {
         if (typeof part.text !== "string") continue;

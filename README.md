@@ -74,10 +74,19 @@ Your keys and chats are **never** stored on Vercel — they live in the visitor'
 - **Thinking visualization** — parses `<think>` tags, Anthropic `thinking` blocks,
   OpenAI/OpenRouter reasoning deltas and Gemini thought parts into a frosted
   “Thought process” accordion with a live timer; auto-collapses when the answer streams.
-- **Rich errors, never generic** — HTTP-classified callouts: 401/403 invalid key
-  (1-click to the key card), 429 rate-limit/credits (with `Retry-After`), 400/404
-  model/parameter problems, CORS/network (1-click “enable proxy & retry”), each with
-  a collapsible raw-details drawer and inline Retry.
+- **Rich errors, never generic** — pattern-aware classification across statuses and
+  provider payloads: invalid/missing key & model-access 403s, 429 rate limits (with
+  live `Retry-After` countdown), insufficient balance/credits (402/quota codes),
+  decommissioned/retired models, context-length exceeded, content-policy blocks,
+  provider overload (529) and timeouts, CORS/network (1-click “enable proxy & retry”).
+  Each callout offers the right recovery action (billing link, browse models, key
+  settings), a copyable details payload, a raw-details drawer, and inline Retry.
+  Mid-stream SSE error events are surfaced the same way instead of ending silently.
+- **Cross-provider model search** — the model picker can search *all* providers/routers
+  at once (or scope to one), with a **Free** filter ( `:free` IDs / $0 pricing),
+  per-row pricing + context + capability glyphs, recent models, ↑/↓ keyboard
+  navigation, copy-model-ID, live catalog sync (per-provider or all-at-once), and
+  manual model-ID entry with family logos.
 - **CORS proxy** — per-provider “Use Vercel Proxy for CORS” toggle routes requests
   through the stateless `/api/proxy` Edge route (forwards only; never logs or stores keys).
 - **Markdown** — full GFM (tables, task lists, strikethrough, autolinks), LaTeX
