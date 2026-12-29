@@ -12,6 +12,8 @@ export type ModelFamily =
   | "qwen"
   | "ollama"
   | "openrouter"
+  | "literouter"
+  | "linkapi"
   | "generic";
 
 /** Detect the model *family* from a model id — works through routers too,
@@ -29,6 +31,8 @@ export function detectFamily(modelId: string): ModelFamily {
   if (/qwen|qwq|tongyi/.test(hay)) return "qwen";
   if (/mistral|mixtral|codestral|magistral|ministral/.test(hay)) return "mistral";
   if (/llama|meta-llama|llava/.test(hay)) return "meta";
+  if (/literouter/.test(hay)) return "literouter";
+  if (/linkapi/.test(hay)) return "linkapi";
   if (/openrouter/.test(hay)) return "openrouter";
   return "generic";
 }

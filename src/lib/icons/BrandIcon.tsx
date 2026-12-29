@@ -26,6 +26,8 @@ const FAMILY_DOMAINS: Partial<Record<ModelFamily, string>> = {
   qwen: "qwen.ai",
   ollama: "ollama.com",
   openrouter: "openrouter.ai",
+  literouter: "literouter.com",
+  linkapi: "linkapi.ai",
 };
 
 const FAMILY_LABELS: Record<ModelFamily, string> = {
@@ -40,6 +42,8 @@ const FAMILY_LABELS: Record<ModelFamily, string> = {
   qwen: "Qwen",
   ollama: "Ollama",
   openrouter: "OpenRouter",
+  literouter: "LiteRouter",
+  linkapi: "LinkAPI",
   generic: "Model",
 };
 
