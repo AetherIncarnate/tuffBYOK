@@ -21,6 +21,7 @@ export type ModelFamily =
   | "cerebras"
   | "sambanova"
   | "github"
+  | "arena"
   | "zhipu"
   | "generic";
 
@@ -50,6 +51,7 @@ export function detectFamily(modelId: string): ModelFamily {
   if (/cerebras/.test(hay)) return "cerebras";
   if (/sambanova/.test(hay)) return "sambanova";
   if (/huggingface/.test(hay)) return "huggingface";
+  if (/\barena\b|arena-auto|arena-router/.test(hay)) return "arena";
   if (/openrouter/.test(hay)) return "openrouter";
   return "generic";
 }

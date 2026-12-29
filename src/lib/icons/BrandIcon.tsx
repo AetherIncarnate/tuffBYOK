@@ -36,6 +36,7 @@ const FAMILY_DOMAINS: Partial<Record<ModelFamily, string>> = {
   cerebras: "cerebras.ai",
   sambanova: "sambanova.ai",
   github: "github.com",
+  arena: "arena.ai",
 };
 
 const FAMILY_LABELS: Record<ModelFamily, string> = {
@@ -60,6 +61,7 @@ const FAMILY_LABELS: Record<ModelFamily, string> = {
   cerebras: "Cerebras",
   sambanova: "SambaNova",
   github: "GitHub",
+  arena: "Arena",
   generic: "Model",
 };
 
