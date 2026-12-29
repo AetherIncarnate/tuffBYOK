@@ -124,7 +124,7 @@ export default function Home() {
       })
       .catch(() => undefined);
     void boot();
-    if (window.innerWidth < 768) setSidebarOpen(false);
+    if (window.innerWidth < 1024) setSidebarOpen(false);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
