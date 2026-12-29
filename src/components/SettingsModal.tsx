@@ -39,6 +39,7 @@ import {
   MICROSOFT_CLIENT_ID_ENV,
   restoreFromCloud,
 } from "@/lib/cloud/cloudBackup";
+import { formatTokenCount, formatUsd } from "@/lib/pricing";
 import { googleConnect } from "@/lib/cloud/googleDrive";
 import { MS_CONNECTED_FLAG, MS_ERROR_FLAG, startOneDriveConnect } from "@/lib/cloud/oneDrive";
 import { BrandIcon } from "@/lib/icons/BrandIcon";
@@ -919,6 +920,11 @@ function CloudBackupCard() {
 function DataTab() {
   const wipeAll = useStore((s) => s.wipeAll);
   const deleteEmptyThreads = useStore((s) => s.deleteEmptyThreads);
+  const totalSpendUsd = useStore((s) => s.totalSpendUsd);
+  const totalPromptTokens = useStore((s) => s.totalPromptTokens);
+  const totalCompletionTokens = useStore((s) => s.totalCompletionTokens);
+  const resetSpend = useStore((s) => s.resetSpend);
+  const [confirmResetSpend, setConfirmResetSpend] = useState(false);
   const applyImportedSettings = useStore((s) => s.applyImportedSettings);
   const refreshThreads = useStore((s) => s.refreshThreads);
   const [confirmWipe, setConfirmWipe] = useState(false);
@@ -995,6 +1001,28 @@ function DataTab() {
             }}
           />
         </div>
+        <p className="mt-3 text-[11px] leading-5 text-zinc-500">
+          Estimated spend (all chats):{" "}
+          <span className="text-zinc-300">≈ {formatUsd(totalSpendUsd)}</span> ·{" "}
+          {formatTokenCount(totalPromptTokens)} tok in →{" "}
+          {formatTokenCount(totalCompletionTokens)} tok out. Based on public list pricing
+          (live catalog → bundled table → models.dev); your actual bill may differ.{" "}
+          <button
+            onClick={() => {
+              if (!confirmResetSpend) {
+                setConfirmResetSpend(true);
+                setTimeout(() => setConfirmResetSpend(false), 4000);
+                return;
+              }
+              resetSpend();
+              setConfirmResetSpend(false);
+              setNotice("Spend counters reset (per-message costs on existing replies are unchanged).");
+            }}
+            className="text-zinc-400 underline decoration-dotted underline-offset-2 hover:text-zinc-200"
+          >
+            {confirmResetSpend ? "Click again to reset" : "Reset counters"}
+          </button>
+        </p>
       </div>
 
       <CloudBackupCard />

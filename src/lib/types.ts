@@ -71,6 +71,10 @@ export interface ChatMessage {
   thinkingMs?: number;
   latencyMs?: number;
   tokens?: { prompt?: number; completion?: number };
+  /** estimated USD cost of this response (list pricing × tokens; 0 = free) */
+  costUsd?: number;
+  /** true when tokens/cost were estimated from text length (no usage reported) */
+  usageEstimated?: boolean;
   /** set on edit-and-branch descendants */
   branchedFromThreadId?: string;
 }
@@ -93,6 +97,9 @@ export interface ModelInfo {
   contextLength?: number;
   /** human-readable pricing (e.g. OpenRouter) */
   pricing?: string;
+  /** numeric list pricing, USD per 1M tokens (when the catalog exposes it) */
+  priceInputPer1M?: number;
+  priceOutputPer1M?: number;
   reasoning?: boolean;
   vision?: boolean;
   /** zero-cost model (":free" suffix ids, $0 pricing, free tiers) */

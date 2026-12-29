@@ -116,10 +116,19 @@ export const geminiAdapter: ProviderAdapter = {
       }
       const usage = evt?.usageMetadata;
       if (usage) {
+        // Thought tokens are billed as output on Gemini 2.5 models.
+        let completion =
+          (usage.candidatesTokenCount ?? 0) + (usage.thoughtsTokenCount ?? 0);
+        if (!completion && typeof usage.totalTokenCount === "number") {
+          completion = Math.max(
+            0,
+            usage.totalTokenCount - (usage.promptTokenCount ?? 0),
+          );
+        }
         yield {
           usage: {
             prompt: usage.promptTokenCount,
-            completion: usage.candidatesTokenCount,
+            completion,
           },
         };
       }

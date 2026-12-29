@@ -66,6 +66,19 @@ export async function ensureOk(res: Response): Promise<void> {
 
 /** Reads an SSE stream, yielding parsed `data:` payloads (skips [DONE]). */
 export async function* readSse(res: Response): AsyncGenerator<any> {
+  // Some endpoints ignore `stream: true` and return a single JSON payload.
+  // Surface it as one event so adapters can apply their non-stream shapes
+  // (choice.message…) instead of rendering an empty response.
+  const contentType = res.headers?.get("content-type") ?? "";
+  if (contentType.includes("application/json")) {
+    try {
+      const json = JSON.parse(await res.text());
+      if (json && typeof json === "object") yield json;
+    } catch {
+      /* unparseable body — nothing to yield */
+    }
+    return;
+  }
   if (!res.body) throw new ProviderError("Empty response body from provider", res.status);
   const reader = res.body.getReader();
   const decoder = new TextDecoder();
