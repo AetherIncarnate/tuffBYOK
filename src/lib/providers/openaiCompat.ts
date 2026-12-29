@@ -2,7 +2,7 @@ import type { MediaPart, ModelInfo } from "../types";
 import type { ChatCompletionRequest, ProviderAdapter, StreamChunk } from "./ProviderAdapter";
 import { ensureOk, fetchVia, readSse, ThinkSplitter } from "./http";
 import { ProviderError } from "../errors";
-import { inferCapabilities, isImageModel } from "../models/detect";
+import { inferCapabilities, isAudioOutputModel, isImageModel } from "../models/detect";
 
 
 /** Best-effort media extraction from chat payloads (routers vary widely). */
@@ -38,6 +38,8 @@ function extractMedia(obj: any): MediaPart[] {
       if (part?.type === "image_url") pushUrl(part.image_url?.url);
       else if (part?.type === "video_url") pushUrl(part.video_url?.url ?? part.video?.url);
       else if (part?.type === "image" && part.image?.url) pushUrl(part.image.url);
+      else if (part?.type === "audio" && part.data)
+        out.push({ kind: "audio", dataUrl: `data:audio/wav;base64,${part.data}`, mime: "audio/wav" });
     }
   }
   return out;
@@ -222,9 +224,15 @@ export const openAICompatAdapter: ProviderAdapter = {
       stream: true,
       temperature: req.temperature ?? 0.7,
     };
-    if (req.audioVoice) {
+    const audioModel = isAudioOutputModel(modelId);
+    if (req.audioVoice || audioModel) {
+      // Dedicated audio-output models (Lyria, TTS, audio-preview) require
+      // the audio modality but take no voice/format params; the audio
+      // object is only for opting ordinary text models into spoken replies.
       body.modalities = ["text", "audio"];
-      body.audio = { voice: req.audioVoice, format: "wav" };
+      if (req.audioVoice && !audioModel) {
+        body.audio = { voice: req.audioVoice, format: "wav" };
+      }
     }
     if (provider.id === "openrouter") {
       // Ask OpenRouter to surface reasoning tokens in `delta.reasoning`.
@@ -331,6 +339,11 @@ export const openAICompatAdapter: ProviderAdapter = {
       if (media.length) chunk.media = media;
       if (typeof delta.audio?.data === "string" && delta.audio.data) {
         chunk.audioData = delta.audio.data;
+      }
+      // Non-streamed fallback shape: audio may arrive on choice.message.
+      const messageAudio = (choice?.message as { audio?: { data?: unknown } } | undefined)?.audio;
+      if (!chunk.audioData && typeof messageAudio?.data === "string" && messageAudio.data) {
+        chunk.audioData = messageAudio.data;
       }
       if (chunk.content || chunk.reasoning || chunk.usage || chunk.media || chunk.audioData) yield chunk;
     }

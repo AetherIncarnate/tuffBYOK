@@ -189,6 +189,13 @@ export function isImageModel(modelId: string): boolean {
   return IMAGE_MODEL_PATTERNS.some((r) => r.test(id));
 }
 
+/** Audio-output models — chat requests must include the audio modality
+ *  (e.g. Lyria on OpenRouter 400s without `modalities: ["text", "audio"]`
+ *  and `stream: true`). */
+export function isAudioOutputModel(modelId: string): boolean {
+  return /lyria|audio-preview|-tts(?:-|$)|text-to-speech/.test(modelId.toLowerCase());
+}
+
 /** Video-generation models (playback supported when a URL/data part returns). */
 export function isVideoModel(modelId: string): boolean {
   return /sora|veo|kling|runway|pika|luma|video|seedance|mochi|pixverse|vidu|hailuo/.test(modelId.toLowerCase());
