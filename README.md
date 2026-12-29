@@ -153,6 +153,22 @@ Debug tip: Authentication → Users lists every account that has successfully si
 
 **Keys:** the browser uses the project's URL + *publishable* key (`NEXT_PUBLIC_SUPABASE_URL` / `NEXT_PUBLIC_SUPABASE_ANON_KEY`; baked-in defaults for this deployment live in `src/lib/supabase/client.ts`). The server route `GET /api/me` verifies the user's access token against the project's JWKS (`SUPABASE_JWKS_URL`) — no secret key required. Settings → Account lets users edit their display name and upload a profile picture (square-cropped/resized client-side; stored on-device and also attached to their Supabase profile metadata), view account details (email, member since, last sign-in, user ID, linked providers), sign out everywhere, or delete their account. Deletion runs server-side (`POST /api/account/delete`: JWKS-verified token → Supabase Admin API) and requires the *secret* key in `SUPABASE_SECRET_KEY` — a server-only env var on Vercel (never `NEXT_PUBLIC_`, never committed). Without it the endpoint returns 503 and the UI explains why.
 
+**Cross-device sync (one-time SQL).** While you're signed in, the app keeps a full backup payload (settings, threads, messages) in a per-user `user_data` row in your Supabase Postgres — readable/writable only by your account (row-level security). Sign in on another device and it downloads automatically; the most recent copy wins (last-write-wins). Run this **once** in the Supabase dashboard → SQL Editor:
+
+```sql
+create table if not exists public.user_data (
+  user_id uuid primary key references auth.users(id) on delete cascade,
+  data jsonb not null,
+  updated_at timestamptz not null default now()
+);
+alter table public.user_data enable row level security;
+grant select, insert, update, delete on public.user_data to authenticated;
+create policy "users manage own sync data" on public.user_data
+  for all using (auth.uid() = user_id) with check (auth.uid() = user_id);
+```
+
+Behavior: the first device to sign in uploads its current data (if the account has none); a new device signing in downloads the account copy, replacing its local data. Afterwards changes push automatically a few seconds after they happen, and each tab re-checks on focus. Settings → Account → **Sync across devices** has an auto-sync toggle, an **Include API keys** toggle (default on — keys then live in your project, readable only by your account), a manual **Sync now**, and the last-synced time. If the table is missing, sync reports a "table not found" error in that card instead of failing silently.
+
 ## Client-side key security
 
 - Keys are stored **only** in `localStorage` on this device (`tuffbyok-settings`).
