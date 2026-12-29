@@ -106,7 +106,7 @@ function FilterSelect({
 }) {
   const active = value !== "any" && value !== "default";
   return (
-    <label className="inline-flex items-center gap-1.5">
+    <label className="inline-flex shrink-0 items-center gap-1.5">
       <span className="text-[11px] text-zinc-500">{label}</span>
       <select
         aria-label={label}
@@ -159,6 +159,7 @@ function ModelPicker({ anchorRef }: { anchorRef: { current: HTMLDivElement | nul
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const listRef = useRef<HTMLDivElement>(null);
   const searchRef = useRef<HTMLInputElement>(null);
+  const chipsRef = useRef<HTMLDivElement>(null);
   const [pos, setPos] = useState<{ left: number; top: number; width: number; maxHeight: number } | null>(
     null,
   );
@@ -181,7 +182,7 @@ function ModelPicker({ anchorRef }: { anchorRef: { current: HTMLDivElement | nul
       // last model rows stay visible on short/tablet viewports.
       const composerEl = document.getElementById("composer-bar");
       const reserve = composerEl ? composerEl.getBoundingClientRect().height + 12 : 124;
-      const maxHeight = Math.max(240, Math.min(640, vh - top - reserve));
+      const maxHeight = Math.max(240, Math.min(760, vh - top - reserve));
       setPos({ left, top, width, maxHeight });
     };
     measure();
@@ -312,6 +313,20 @@ function ModelPicker({ anchorRef }: { anchorRef: { current: HTMLDivElement | nul
 
   const flat = useMemo(() => [...recentEntries, ...mainEntries], [recentEntries, mainEntries]);
 
+  // Keep the active provider chip visible in the horizontally
+  // scrollable chip row when the picker opens.
+  useEffect(() => {
+    if (!open) return;
+    const container = chipsRef.current;
+    if (!container) return;
+    const chip = container.querySelector<HTMLElement>(`[data-scope="${scope}"]`);
+    if (!chip) return;
+    container.scrollTo({
+      left: Math.max(0, chip.offsetLeft - (container.clientWidth - chip.clientWidth) / 2),
+      behavior: "smooth",
+    });
+  }, [open, scope]);
+
   // Focus the search box only for precise pointers (mouse/trackpad).
   // On touch screens, opening the picker would otherwise immediately
   // pop up the on-screen keyboard and cover half the list.
@@ -424,7 +439,7 @@ function ModelPicker({ anchorRef }: { anchorRef: { current: HTMLDivElement | nul
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -4 }}
             transition={{ duration: 0.14 }}
-            className="glass-strong fixed left-2 right-2 top-16 z-50 flex max-h-[min(72dvh,640px)] select-none flex-col overflow-hidden rounded-[14px] [-webkit-touch-callout:none]"
+            className="glass-strong fixed left-2 right-2 top-16 z-50 flex max-h-[min(72dvh,760px)] select-none flex-col overflow-hidden rounded-[14px] [-webkit-touch-callout:none]"
             style={
               pos
                 ? { left: pos.left, top: pos.top, width: pos.width, maxHeight: pos.maxHeight, right: "auto" }
@@ -436,11 +451,15 @@ function ModelPicker({ anchorRef }: { anchorRef: { current: HTMLDivElement | nul
               <p className="mb-2 px-1 font-mono text-[10px] font-medium uppercase tracking-[0.14em] text-zinc-500">
                 Provider / Router
               </p>
-              <div className="flex flex-wrap gap-1.5">
+              <div
+                ref={chipsRef}
+                className="relative flex gap-1.5 overflow-x-auto pb-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+              >
                 <button
+                  data-scope={ALL_SCOPE}
                   onClick={() => setScope(ALL_SCOPE)}
                   className={cn(
-                    "inline-flex items-center gap-1.5 rounded-[8px] border px-2.5 py-1.5 text-xs transition",
+                    "inline-flex shrink-0 items-center gap-1.5 rounded-[8px] border px-2.5 py-1.5 text-xs transition",
                     isAll
                       ? "border-violet-400/30 bg-violet-500/[0.12] text-zinc-50"
                       : "border-white/[0.08] bg-white/[0.03] text-zinc-400 hover:bg-white/[0.06] hover:text-zinc-200",
@@ -455,9 +474,10 @@ function ModelPicker({ anchorRef }: { anchorRef: { current: HTMLDivElement | nul
                   return (
                     <button
                       key={pid}
+                      data-scope={pid}
                       onClick={() => setScope(pid)}
                       className={cn(
-                        "inline-flex items-center gap-1.5 rounded-[8px] border px-2.5 py-1.5 text-xs transition",
+                        "inline-flex shrink-0 items-center gap-1.5 rounded-[8px] border px-2.5 py-1.5 text-xs transition",
                         isActive
                           ? "border-violet-400/30 bg-violet-500/[0.12] text-zinc-50"
                           : "border-white/[0.08] bg-white/[0.03] text-zinc-400 hover:bg-white/[0.06] hover:text-zinc-200",
@@ -537,7 +557,7 @@ function ModelPicker({ anchorRef }: { anchorRef: { current: HTMLDivElement | nul
               </button>
             </div>
             {/* Context / size / price filters + sort */}
-            <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5 border-b border-white/[0.06] px-3 py-2">
+            <div className="flex items-center gap-2 overflow-x-auto border-b border-white/[0.06] px-3 py-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
               <FilterSelect
                 label="Context"
                 value={ctxFilter}
@@ -596,7 +616,7 @@ function ModelPicker({ anchorRef }: { anchorRef: { current: HTMLDivElement | nul
                     setSizeFilter("any");
                     setSortMode("default");
                   }}
-                  className="rounded-[8px] px-2 py-1.5 text-xs text-zinc-500 transition hover:text-zinc-200"
+                  className="shrink-0 rounded-[8px] px-2 py-1.5 text-xs text-zinc-500 transition hover:text-zinc-200"
                 >
                   Reset
                 </button>
