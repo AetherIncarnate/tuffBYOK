@@ -47,6 +47,8 @@ const PROVIDER_FAMILY: Record<string, ReturnType<typeof detectFamily>> = {
   mistral: "mistral",
   ollama: "ollama",
   openrouter: "openrouter",
+  literouter: "literouter",
+  linkapi: "linkapi",
 };
 
 function Toggle({

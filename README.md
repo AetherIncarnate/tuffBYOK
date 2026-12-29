@@ -1,7 +1,7 @@
 # TuffBYOK — Bring Your Own Key AI Chat
 
 A sleek, **frosted-glass** AI chat workspace (ClickUp Brain MAX–inspired) that runs
-**100% client-side**. Bring your own API keys for OpenAI, Claude, Gemini, OpenRouter,
+**100% client-side**. Bring your own API keys for OpenAI, Claude, Gemini, OpenRouter, LiteRouter, LinkAPI,
 LiteLLM, Groq, DeepSeek, xAI, Mistral, Ollama — or any OpenAI-compatible router — and chat
 with streaming, reasoning visualization, and rich diagnostics. No account, no server database.
 
@@ -16,19 +16,35 @@ Open the app, click **API Keys & Routers** (top-right pill), paste a key (e.g. a
 [OpenRouter](https://openrouter.ai/keys) key), pick a model from the top-bar switcher,
 and start chatting. `⌘K` / `Ctrl+K` starts a new chat; `⌘\` toggles the sidebar.
 
-### Provider logos (Logo.dev)
+### Provider logos (Logo.dev) — getting your publishable key
 
 Brand logos are loaded from the [Logo.dev](https://logo.dev) CDN by domain
 (`https://img.logo.dev/{domain}?token=…`), theme-aware for dark/light mode.
-Grab a free publishable key from logo.dev and set it as an environment variable
-(locally in `.env.local`, or in Vercel → Settings → Environment Variables):
+Logo.dev protects its CDN with a **publishable key** (starts with `pk_…`).
+It's free, no credit card required:
 
-```bash
-NEXT_PUBLIC_LOGO_DEV_TOKEN=pk_xxxxxxxxxxxx
-```
+1. Go to [logo.dev/signup](https://www.logo.dev/signup) and create an account —
+   **Continue with Google**, **Continue with GitHub**, or email + password.
+2. You'll land in the Logo.dev dashboard (see also the
+   [playground](https://www.logo.dev/dashboard/playground)). Find your
+   **publishable key** there (API keys / project settings — it looks like
+   `pk_7a3f…`). Publishable keys are safe to embed in frontend code; use a
+   different, secret key only from servers.
+3. Set it as an environment variable:
+   - **Local dev:** create `.env.local` in the project root (see `.env.example`):
+     ```bash
+     NEXT_PUBLIC_LOGO_DEV_TOKEN=pk_xxxxxxxxxxxx
+     ```
+     then restart `npm run dev`.
+   - **Vercel:** Project → Settings → Environment Variables → add
+     `NEXT_PUBLIC_LOGO_DEV_TOKEN`, then redeploy (env changes apply to new
+     deployments).
+4. Hard-refresh the app — real provider logos (OpenAI, Claude, xAI, DeepSeek…)
+   now load from the Logo.dev CDN.
 
 Without a token (or if a logo is missing), the UI shows neutral monogram tiles
-instead of logos — everything else works the same.
+instead of logos — everything else works the same. To test your key directly,
+open `https://img.logo.dev/openai.com?token=pk_YOUR_KEY&size=96` in a browser.
 
 ## Deploy to Vercel (1-click)
 
@@ -64,8 +80,10 @@ Your keys and chats are **never** stored on Vercel — they live in the visitor'
   a collapsible raw-details drawer and inline Retry.
 - **CORS proxy** — per-provider “Use Vercel Proxy for CORS” toggle routes requests
   through the stateless `/api/proxy` Edge route (forwards only; never logs or stores keys).
-- **Markdown** — GFM tables, KaTeX math, code blocks with 1-click copy, image
-  attachments for vision models, copy/regenerate/edit-&-branch on messages.
+- **Markdown** — full GFM (tables, task lists, strikethrough, autolinks), LaTeX
+  math (`$…$` inline and `$$…$$` block, via remark-math + KaTeX), syntax-
+  highlighted code blocks with language label and 1-click copy, image attachments
+  for vision models, copy/regenerate/edit-&-branch on messages.
 - **Personas** — system-prompt presets from the composer (coding pair, concise expert…),
   fully editable in Settings.
 

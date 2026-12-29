@@ -3,7 +3,9 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
+import remarkMath from "remark-math";
 import rehypeKatex from "rehype-katex";
+import rehypeHighlight from "rehype-highlight";
 import { motion, AnimatePresence } from "framer-motion";
 import {
   Brain,
@@ -30,6 +32,12 @@ import { cn, formatMs } from "@/lib/utils/cn";
 function CodeBlock({ children }: { children?: ReactNode }) {
   const ref = useRef<HTMLDivElement>(null);
   const [copied, setCopied] = useState(false);
+  const child = Array.isArray(children) ? children[0] : children;
+  const cls =
+    child && typeof child === "object" && "props" in (child as any)
+      ? ((child as any).props.className ?? "")
+      : "";
+  const lang = /language-([\w-]+)/.exec(cls)?.[1];
   const copy = async () => {
     const text = ref.current?.querySelector("code")?.textContent ?? "";
     try {
@@ -41,7 +49,7 @@ function CodeBlock({ children }: { children?: ReactNode }) {
     }
   };
   return (
-    <div ref={ref} className="group/code relative my-4 overflow-hidden rounded-[10px] border border-white/10 bg-black/40">
+    <div ref={ref} className="group/code relative my-4 overflow-hidden rounded-[10px] border border-white/[0.08] bg-[#0D1117]">
       <button
         onClick={copy}
         className="absolute right-2 top-2 z-10 inline-flex items-center gap-1 rounded-lg border border-white/10 bg-white/[0.06] px-2 py-1 text-[11px] text-zinc-300 opacity-0 backdrop-blur transition hover:bg-white/[0.12] group-hover/code:opacity-100"
@@ -49,7 +57,12 @@ function CodeBlock({ children }: { children?: ReactNode }) {
         {copied ? <Check size={12} className="text-emerald-300" /> : <Copy size={12} />}
         {copied ? "Copied" : "Copy"}
       </button>
-      <pre className="overflow-x-auto p-4 font-mono text-[13px] leading-6 text-zinc-200">{children}</pre>
+      {lang && (
+        <span className="absolute left-3 top-2.5 font-mono text-[10px] uppercase tracking-wider text-zinc-500">
+          {lang}
+        </span>
+      )}
+      <pre className="overflow-x-auto p-4 pt-8 font-mono text-[13px] leading-6 text-zinc-200 [&>code]:bg-transparent">{children}</pre>
     </div>
   );
 }
@@ -58,8 +71,8 @@ export function MarkdownContent({ content, streaming }: { content: string; strea
   return (
     <div className={cn("md-body", streaming && "streaming-caret")}>
       <ReactMarkdown
-        remarkPlugins={[remarkGfm]}
-        rehypePlugins={[rehypeKatex]}
+        remarkPlugins={[remarkGfm, remarkMath]}
+        rehypePlugins={[rehypeHighlight, rehypeKatex]}
         components={{
           pre: ({ children }: any) => <CodeBlock>{children}</CodeBlock>,
           code: ({ children, ...props }: any) => {
@@ -70,6 +83,15 @@ export function MarkdownContent({ content, streaming }: { content: string; strea
               <code {...props}>{children}</code>
             );
           },
+          table: ({ children }: any) => (
+            <div className="my-4 overflow-x-auto rounded-[10px] border border-white/[0.08]">
+              <table className="w-full border-collapse text-sm">{children}</table>
+            </div>
+          ),
+          img: ({ src, alt }: any) => (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img src={src} alt={alt ?? ""} className="my-3 max-w-full rounded-[10px] border border-white/[0.08]" />
+          ),
           a: ({ children, href }: any) => (
             <a href={href} target="_blank" rel="noreferrer noopener">
               {children}

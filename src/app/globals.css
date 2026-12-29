@@ -92,3 +92,8 @@ html.light .md-body code:not(pre code) { @apply bg-black/[0.05] text-zinc-900; }
   animation: pulseGlow 1s ease-in-out infinite;
   color: rgb(167 139 250);
 }
+
+/* Markdown extras: GFM task lists, highlighted code */
+.md-body input[type="checkbox"] { accent-color: #8b5cf6; }
+.md-body pre code.hljs { background: transparent; padding: 0; }
+.md-body .katex-display { overflow-x: auto; padding: 0.25rem 0; }
