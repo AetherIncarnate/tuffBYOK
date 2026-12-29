@@ -117,6 +117,15 @@ export function capabilityPills(m?: ModelInfo): string[] {
   return pills;
 }
 
+/** Best-effort parameter count (billions) parsed from a model id/name,
+ *  e.g. "llama-3.3-70b-instruct" → 70, "gpt-oss-120b" → 120. First match
+ *  wins (total params for MoE ids like qwen3-30b-a3b). */
+export function parseParamBillions(modelId: string, name?: string): number | undefined {
+  const hay = `${typeof modelId === "string" ? modelId : ""} ${name ?? ""}`.toLowerCase();
+  const m = hay.match(/(\d+(?:\.\d+)?)\s?b(?=[^a-z0-9]|$)/i);
+  return m ? parseFloat(m[1]) : undefined;
+}
+
 export function isFastModel(modelId: string): boolean {
   if (typeof modelId !== "string") return false;
   return /flash|haiku|mini|nano|instant|speed|turbo|8b|7b|small/.test(modelId.toLowerCase());

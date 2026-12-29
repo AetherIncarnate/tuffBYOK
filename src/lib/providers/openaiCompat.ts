@@ -182,7 +182,7 @@ export const openAICompatAdapter: ProviderAdapter = {
         return inferCapabilities({
           id: String(m.id ?? m.name ?? ""),
           name: m.name ? String(m.name) : undefined,
-          contextLength: m.context_length ?? m.contextLength ?? undefined,
+          contextLength: m.context_length ?? m.contextLength ?? m.context_window ?? undefined,
           pricing,
           priceInputPer1M,
           priceOutputPer1M,
