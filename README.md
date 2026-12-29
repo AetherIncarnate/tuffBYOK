@@ -1,7 +1,7 @@
 # TuffBYOK — Bring Your Own Key AI Chat
 
 A sleek, **frosted-glass** AI chat workspace (ClickUp Brain MAX–inspired) that runs
-**100% client-side**. Bring your own API keys for OpenAI, Claude, Gemini, OpenRouter, LiteRouter, LinkAPI, Arena,
+**100% client-side**. Bring your own API keys for OpenAI, Claude, Gemini, OpenRouter, LiteRouter, LinkAPI, Arena, AIHubMix,
 LiteLLM, Groq, DeepSeek, xAI, Mistral, Ollama — or any OpenAI-compatible router — and chat
 with streaming, reasoning visualization, and rich diagnostics. No account, no server database.
 
@@ -111,6 +111,18 @@ Your keys and chats are **never** stored on Vercel — they live in the visitor'
 
 **Settings → Data & Backup** exports *everything* (IndexedDB chats + settings) as one
 JSON file, imports it back, or wipes all local data.
+
+### Experimental: cloud backup (Google Drive / OneDrive)
+
+Settings → Data & Backup → **Cloud backup** can store that same backup file in the hidden
+app folder of **your own** Google Drive (`drive.appdata` scope) or OneDrive
+(`Files.ReadWrite.AppFolder`, Graph `approot`) — no TuffBYOK server involved. You bring your
+own OAuth client ID (pasted into Settings, or set deployment-wide via
+`NEXT_PUBLIC_GOOGLE_DRIVE_CLIENT_ID` / `NEXT_PUBLIC_MICROSOFT_CLIENT_ID`); setup steps for
+both consoles are listed in the card itself. An optional **passphrase** AES-256-encrypts the
+backup (PBKDF2 + AES-GCM, WebCrypto) before upload — recommended, since backups contain API
+keys — and is required again to restore. Tokens stay on this device; Google tokens live in
+`sessionStorage`, OneDrive tokens (incl. refresh) in `localStorage` next to your API keys.
 
 ## Client-side key security
 
