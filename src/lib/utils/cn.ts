@@ -5,7 +5,9 @@ export function cn(...parts: Array<string | false | null | undefined>): string {
 export function formatMs(ms?: number): string {
   if (ms === undefined) return "";
   if (ms < 1000) return `${Math.round(ms)}ms`;
-  return `${(ms / 1000).toFixed(1)}s`;
+  if (ms < 60000) return `${(ms / 1000).toFixed(1)}s`;
+  const totalSec = Math.round(ms / 1000);
+  return `${Math.floor(totalSec / 60)}m ${totalSec % 60}s`;
 }
 
 export function timeAgo(ts: number): string {
