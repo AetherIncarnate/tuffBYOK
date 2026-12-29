@@ -2,14 +2,14 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
-import { ArrowUp, Brain, Dices, ImagePlus, KeyRound, Mic, Square, X } from "lucide-react";
+import { ArrowUp, Brain, Dices, Globe, ImagePlus, KeyRound, Mic, Square, X } from "lucide-react";
 import { useStore } from "@/store/useStore";
 import { storage } from "@/lib/storage/indexedDb";
 import type { Attachment } from "@/lib/types";
 import { uid } from "@/lib/types";
 import { getProviderDef, modelsForProvider } from "@/lib/providers/registry";
 import { estimateTokens, formatTokenCount, remoteContextFor } from "@/lib/pricing";
-import { inferCapabilities } from "@/lib/models/detect";
+import { inferCapabilities, supportsWebSearch } from "@/lib/models/detect";
 import { cn } from "@/lib/utils/cn";
 import { hasKeyFor } from "./TopBar";
 
@@ -31,6 +31,8 @@ export function Composer() {
   const activePersonaId = useStore((s) => s.activePersonaId);
   const setActivePersona = useStore((s) => s.setActivePersona);
   const thinkingEnabled = useStore((s) => s.thinkingEnabled);
+  const webSearchEnabled = useStore((s) => s.webSearchEnabled);
+  const setWebSearchEnabled = useStore((s) => s.setWebSearchEnabled);
   const setThinkingEnabled = useStore((s) => s.setThinkingEnabled);
   const activeProviderId = useStore((s) => s.activeProviderId);
   const activeModelId = useStore((s) => s.activeModelId);
@@ -162,6 +164,7 @@ export function Composer() {
     ? Math.min(100, Math.round((contextEstimate.tokens / contextEstimate.limit) * 100))
     : null;
 
+  const webSearchSupported = supportsWebSearch(activeProviderId, activeModelId);
   const modelInfo = inferCapabilities({ id: activeModelId });
   const visionWarning = attachments.length > 0 && !modelInfo.vision;
   const canSend = (!!text.trim() || attachments.length > 0) && !isStreaming;
@@ -309,6 +312,34 @@ export function Composer() {
             >
               <Brain size={13} /> Thinking
               <span className={cn("h-1 w-1 rounded-full", thinkingEnabled ? "bg-violet-300" : "bg-zinc-600")} />
+            </button>
+
+            <button
+              onClick={() => setWebSearchEnabled(!webSearchEnabled)}
+              className={cn(
+                "inline-flex items-center gap-1.5 rounded-[8px] px-2 py-1 text-xs transition",
+                webSearchEnabled
+                  ? "bg-violet-500/[0.12] text-violet-200"
+                  : webSearchSupported
+                    ? "text-zinc-500 hover:bg-white/[0.06] hover:text-zinc-300"
+                    : "text-zinc-600 hover:bg-white/[0.06] hover:text-zinc-400",
+              )}
+              title={
+                webSearchSupported
+                  ? webSearchEnabled
+                    ? "Web search on — the model can search the live web. Click to turn off."
+                    : "Web search — let the model search the live web (server-side)"
+                  : "Web search isn't supported by this model/provider — enabling it will have no effect"
+              }
+              aria-pressed={webSearchEnabled}
+            >
+              <Globe size={13} /> <span className="hidden sm:inline">Web search</span>
+              <span
+                className={cn(
+                  "h-1 w-1 rounded-full",
+                  webSearchEnabled ? "bg-violet-300" : "bg-zinc-600",
+                )}
+              />
             </button>
 
             <div className="ml-auto flex items-center gap-3 pr-1">

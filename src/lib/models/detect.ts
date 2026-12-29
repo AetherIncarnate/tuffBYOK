@@ -126,6 +126,29 @@ export function parseParamBillions(modelId: string, name?: string): number | und
   return m ? parseFloat(m[1]) : undefined;
 }
 
+/** Whether this provider+model supports server-side web search via the
+ *  params the adapters send. Conservative gates — only routes with a
+ *  documented, stable param shape, so enabling the toggle never breaks
+ *  an unsupported provider (adapters simply omit the params). */
+export function supportsWebSearch(providerId: string | undefined, modelId: string): boolean {
+  const id = typeof modelId === "string" ? modelId.toLowerCase() : "";
+  if (!id) return false;
+  switch (providerId) {
+    case "openrouter":
+      return true;
+    case "anthropic":
+      return /claude-(3-5|3-7|sonnet-4|opus-4|haiku-4)/.test(id);
+    case "gemini":
+      return id.includes("gemini-2");
+    case "openai":
+      return id.includes("search-preview");
+    case "xai":
+      return id.includes("grok-4") || id.includes("grok-3");
+    default:
+      return false;
+  }
+}
+
 export function isFastModel(modelId: string): boolean {
   if (typeof modelId !== "string") return false;
   return /flash|haiku|mini|nano|instant|speed|turbo|8b|7b|small/.test(modelId.toLowerCase());

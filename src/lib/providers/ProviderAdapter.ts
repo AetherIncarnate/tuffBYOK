@@ -30,6 +30,8 @@ export interface ChatCompletionRequest {
   system?: string;
   temperature?: number;
   thinkingEnabled?: boolean;
+  /** enable server-side web search where the provider/model supports it */
+  webSearch?: boolean;
   /** when set, request an audio reply in this voice (OpenAI audio models) */
   audioVoice?: string;
   signal?: AbortSignal;

@@ -43,6 +43,7 @@ export interface Settings {
   theme: "dark" | "light";
   temperature: number;
   thinkingEnabled: boolean;
+  webSearchEnabled: boolean;
   collapseThinkingWhenDone: boolean;
   audioReplies: boolean;
   audioVoice: string;
@@ -93,6 +94,7 @@ const initialSettings: Settings = {
   theme: "dark",
   temperature: 0.7,
   thinkingEnabled: true,
+  webSearchEnabled: false,
   collapseThinkingWhenDone: true,
   audioReplies: false,
   audioVoice: "alloy",
@@ -188,6 +190,7 @@ function sanitizePersistedSettings(raw: unknown): Settings {
     theme: r.theme === "light" ? "light" : "dark",
     temperature: typeof r.temperature === "number" ? r.temperature : 0.7,
     thinkingEnabled: r.thinkingEnabled !== false,
+    webSearchEnabled: r.webSearchEnabled === true,
     collapseThinkingWhenDone: r.collapseThinkingWhenDone !== false,
     audioReplies: !!r.audioReplies,
     audioVoice: typeof r.audioVoice === "string" ? r.audioVoice : "alloy",
@@ -262,6 +265,7 @@ interface Actions {
   setTheme(t: "dark" | "light"): void;
   setTemperature(n: number): void;
   setThinkingEnabled(v: boolean): void;
+  setWebSearchEnabled(v: boolean): void;
   setCollapseThinking(v: boolean): void;
   setAudioReplies(v: boolean): void;
   setAudioVoice(v: string): void;
@@ -657,6 +661,9 @@ export const useStore = create<Store>()(
       setThinkingEnabled(v) {
         set({ thinkingEnabled: v });
       },
+      setWebSearchEnabled(v) {
+        set({ webSearchEnabled: v });
+      },
       setCollapseThinking(v) {
         set({ collapseThinkingWhenDone: v });
       },
@@ -717,6 +724,7 @@ export const useStore = create<Store>()(
           theme: r.theme ?? "dark",
           temperature: r.temperature ?? 0.7,
           thinkingEnabled: r.thinkingEnabled ?? true,
+          webSearchEnabled: r.webSearchEnabled ?? false,
           collapseThinkingWhenDone: r.collapseThinkingWhenDone ?? true,
           audioReplies: r.audioReplies ?? false,
           audioVoice: r.audioVoice ?? "alloy",
@@ -785,6 +793,7 @@ export const useStore = create<Store>()(
         theme: state.theme,
         temperature: state.temperature,
         thinkingEnabled: state.thinkingEnabled,
+        webSearchEnabled: state.webSearchEnabled,
         collapseThinkingWhenDone: state.collapseThinkingWhenDone,
         audioReplies: state.audioReplies,
         audioVoice: state.audioVoice,
@@ -858,6 +867,7 @@ async function streamInto(threadId: string, assistantId: string) {
       system: thread?.systemPrompt || undefined,
       temperature: s.temperature,
       thinkingEnabled: s.thinkingEnabled,
+      webSearch: s.webSearchEnabled,
       audioVoice: s.audioReplies ? s.audioVoice : undefined,
       signal: abortController.signal,
     })) {
