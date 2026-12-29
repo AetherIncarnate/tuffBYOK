@@ -14,6 +14,7 @@ import {
   Moon,
   Music,
   PanelLeft,
+  TriangleAlert,
   Plus,
   RefreshCw,
   Search,
@@ -29,6 +30,7 @@ import type { ModelInfo } from "@/lib/types";
 import { BrandIcon } from "@/lib/icons/BrandIcon";
 import { AuthButton } from "@/components/AuthButton";
 import { detectFamily, formatContext, isAudioOutputModel, isFreeModel, isFastModel, isImageModel, isVideoModel, parseParamBillions } from "@/lib/models/detect";
+import { errorStatKey, isErrorMarked } from "@/lib/models/errorStats";
 import { cn } from "@/lib/utils/cn";
 import { remoteContextFor, resolvePricing } from "@/lib/pricing";
 
@@ -158,6 +160,7 @@ function ModelPicker({ anchorRef }: { anchorRef: { current: HTMLDivElement | nul
   const hiddenProviderIds = useStore((s) => s.hiddenProviderIds);
   const favoriteModels = useStore((s) => s.favoriteModels);
   const favoriteProviderIds = useStore((s) => s.favoriteProviderIds);
+  const modelErrorStats = useStore((s) => s.modelErrorStats);
   const toggleFavoriteModel = useStore((s) => s.toggleFavoriteModel);
   const toggleFavoriteProvider = useStore((s) => s.toggleFavoriteProvider);
   const setSettingsOpen = useStore((s) => s.setSettingsOpen);
@@ -483,6 +486,8 @@ function ModelPicker({ anchorRef }: { anchorRef: { current: HTMLDivElement | nul
     const isFav = favoriteModels.some(
       (f) => f.providerId === entry.providerId && f.modelId === mod.id,
     );
+    const errStat = modelErrorStats[errorStatKey(entry.providerId, mod.id)];
+    const errorMarked = isErrorMarked(errStat);
     const isHighlighted = flatIndex === highlight;
     return (
       <button
@@ -513,6 +518,15 @@ function ModelPicker({ anchorRef }: { anchorRef: { current: HTMLDivElement | nul
           </span>
         </span>
         <CapIcons model={mod} />
+        {errorMarked && errStat && (
+          <span
+            title={`Failed ${errStat.consecutive} times in a row — last error: ${errStat.lastError ?? "unknown"}`}
+            className="inline-flex shrink-0 items-center gap-1 text-[10px] font-medium uppercase tracking-wide text-red-300"
+          >
+            <TriangleAlert size={12} />
+            {errStat.consecutive} errors
+          </span>
+        )}
         <span
           role="button"
           tabIndex={-1}
