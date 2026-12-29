@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import {
   Brain,
@@ -74,6 +74,15 @@ function ModelPicker() {
   const modelCache = useStore((s) => s.modelCache);
   const apiKeys = useStore((s) => s.apiKeys);
   const customEndpoints = useStore((s) => s.customEndpoints);
+
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setOpen(false);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [open, setOpen]);
 
   const [query, setQuery] = useState("");
   const [manualId, setManualId] = useState("");

@@ -1,16 +1,36 @@
 import type { ProviderAdapter } from "./ProviderAdapter";
 import { ensureOk, fetchVia, readSse } from "./http";
+import { inferCapabilities } from "../models/detect";
 
 /**
  * Google Gemini adapter (generative language API, SSE streaming).
  * Parses `thought` parts (Gemini thinking models) separately from text.
  */
 export const geminiAdapter: ProviderAdapter = {
-  async fetchModels() {
-    // The public Gemini API has a models.list endpoint, but it needs a key
-    // header quirk per-surface; we return [] and let the registry's curated
-    // defaults + manual entry cover it.
-    return [];
+  async fetchModels(provider) {
+    const base = provider.baseUrl.replace(/\/$/, "");
+    const url = `${base}/models?key=${encodeURIComponent(provider.apiKey)}`;
+    const res = await fetchVia(
+      url,
+      { method: "GET", headers: { "content-type": "application/json", ...provider.extraHeaders } },
+      provider.useProxy,
+    );
+    await ensureOk(res);
+    const json = await res.json();
+    const list: any[] = Array.isArray(json?.models) ? json.models : [];
+    return list
+      .filter(
+        (m) =>
+          !Array.isArray(m.supportedGenerationMethods) ||
+          m.supportedGenerationMethods.includes("generateContent"),
+      )
+      .map((m) =>
+        inferCapabilities({
+          id: String(m.name ?? "").replace(/^models\//, ""),
+          name: m.displayName ? String(m.displayName) : undefined,
+        }),
+      )
+      .filter((m) => m.id.length > 0);
   },
 
   async *streamChat(req) {

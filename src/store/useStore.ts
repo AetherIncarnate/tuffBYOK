@@ -100,6 +100,7 @@ interface Actions {
   selectThread(id: string): Promise<void>;
   deleteThread(id: string): Promise<void>;
   togglePin(id: string): Promise<void>;
+  renameThread(id: string, title: string): Promise<void>;
   runSearch(q: string): Promise<void>;
   // chat
   send(content: string, attachments?: Attachment[]): Promise<void>;
@@ -161,6 +162,11 @@ export const useStore = create<Store>()(
 
       async newThread() {
         const s = get();
+        // Reuse the current thread if it's still empty (avoids ⌘K litter)
+        if (s.activeThreadId && s.messages.length === 0) {
+          const existing = await storage.getThread(s.activeThreadId);
+          if (existing) return existing.id;
+        }
         const persona = s.personas.find((p) => p.id === s.activePersonaId);
         const thread: Thread = {
           id: uid(),
@@ -208,6 +214,14 @@ export const useStore = create<Store>()(
         const thread = await storage.getThread(id);
         if (!thread) return;
         await storage.putThread({ ...thread, pinned: !thread.pinned });
+        await get().refreshThreads();
+      },
+
+      async renameThread(id, title) {
+        const thread = await storage.getThread(id);
+        if (!thread) return;
+        const clean = title.trim();
+        await storage.putThread({ ...thread, title: clean || "Untitled chat" });
         await get().refreshThreads();
       },
 
