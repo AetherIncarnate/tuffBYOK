@@ -318,6 +318,8 @@ export function modelsForProvider(
   const seen = new Set<string>();
   const out: ModelInfo[] = [];
   for (const mod of [...live, ...defs]) {
+    // Guard against poisoned persisted caches (entries without a string id)
+    if (!mod || typeof mod.id !== "string" || mod.id.length === 0) continue;
     if (seen.has(mod.id)) continue;
     seen.add(mod.id);
     out.push(mod);

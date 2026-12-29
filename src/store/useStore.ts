@@ -115,6 +115,65 @@ function randomOf<T>(arr: T[]): T {
   return arr[Math.floor(Math.random() * arr.length)];
 }
 
+/**
+ * Sanitize rehydrated/imported settings. Persisted state from older app
+ * versions (or hand-edited backups) may be missing fields or contain
+ * malformed entries — e.g. model-cache rows without a string `id`, which
+ * previously crashed the model picker on mount.
+ */
+function sanitizePersistedSettings(raw: unknown): Settings {
+  if (!raw || typeof raw !== "object") return { ...initialSettings };
+  const r = raw as Partial<Settings>;
+  const modelCache: Settings["modelCache"] = {};
+  if (r.modelCache && typeof r.modelCache === "object") {
+    for (const [k, v] of Object.entries(r.modelCache)) {
+      if (Array.isArray(v)) {
+        modelCache[k] = v.filter(
+          (m) => !!m && typeof (m as ModelInfo).id === "string" && (m as ModelInfo).id.length > 0,
+        );
+      }
+    }
+  }
+  return {
+    apiKeys: r.apiKeys && typeof r.apiKeys === "object" ? r.apiKeys : {},
+    customEndpoints: Array.isArray(r.customEndpoints)
+      ? r.customEndpoints.filter((e) => !!e && typeof e.baseUrl === "string")
+      : [],
+    proxyByProvider:
+      r.proxyByProvider && typeof r.proxyByProvider === "object" ? r.proxyByProvider : {},
+    activeProviderId:
+      typeof r.activeProviderId === "string" ? r.activeProviderId : "openrouter",
+    activeModelId:
+      typeof r.activeModelId === "string" ? r.activeModelId : "anthropic/claude-sonnet-4",
+    modelCache,
+    recentModels: Array.isArray(r.recentModels)
+      ? r.recentModels
+          .filter(
+            (x) =>
+              !!x && typeof x.providerId === "string" && typeof x.modelId === "string",
+          )
+          .slice(0, 8)
+      : [],
+    personas:
+      Array.isArray(r.personas) && r.personas.length > 0
+        ? r.personas
+            .filter((pp) => !!pp && typeof pp.id === "string" && typeof pp.name === "string")
+            .map((pp) => ({
+              id: pp.id,
+              name: pp.name,
+              systemPrompt: typeof pp.systemPrompt === "string" ? pp.systemPrompt : "",
+            }))
+        : DEFAULT_PERSONAS,
+    activePersonaId: typeof r.activePersonaId === "string" ? r.activePersonaId : "default",
+    theme: r.theme === "light" ? "light" : "dark",
+    temperature: typeof r.temperature === "number" ? r.temperature : 0.7,
+    thinkingEnabled: r.thinkingEnabled !== false,
+    collapseThinkingWhenDone: r.collapseThinkingWhenDone !== false,
+    audioReplies: !!r.audioReplies,
+    audioVoice: typeof r.audioVoice === "string" ? r.audioVoice : "alloy",
+  };
+}
+
 // ─── Runtime state (not persisted) ───────────────────────────────────────────
 let abortController: AbortController | null = null;
 
@@ -193,10 +252,23 @@ export const useStore = create<Store>()(
       searchThreadIds: null,
 
       async boot() {
-        await storage.init();
-        const threads = await storage.listThreads();
+        let threads: Thread[] = [];
+        try {
+          await storage.init();
+          threads = await storage.listThreads();
+        } catch {
+          // IndexedDB unavailable (private mode, quota, old browser) —
+          // still boot into the empty state instead of hanging forever.
+          threads = [];
+        }
         set({ threads, booted: true });
-        if (threads[0]) await get().selectThread(threads[0].id);
+        if (threads[0]) {
+          try {
+            await get().selectThread(threads[0].id);
+          } catch {
+            /* a corrupt thread row must not brick startup */
+          }
+        }
       },
 
       async refreshThreads() {
@@ -614,6 +686,8 @@ export const useStore = create<Store>()(
     }),
     {
       name: "tuffbyok-settings",
+      version: 1,
+      migrate: (persisted) => sanitizePersistedSettings(persisted),
       partialize: (state): Settings => ({
         apiKeys: state.apiKeys,
         customEndpoints: state.customEndpoints,
