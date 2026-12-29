@@ -73,6 +73,12 @@ const PROVIDER_FAMILY: Record<string, ReturnType<typeof detectFamily>> = {
   github: "github",
   arena: "arena",
   aihubmix: "aihubmix",
+  nvidia: "nvidia",
+  requesty: "requesty",
+  vercel: "vercel",
+  cloudflare: "cloudflare",
+  dashscope: "dashscope",
+  siliconflow: "siliconflow",
 };
 
 function Toggle({

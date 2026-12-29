@@ -200,6 +200,105 @@ export const PROVIDERS: ProviderDef[] = [
     ],
   },
   {
+    id: "nvidia",
+    name: "NVIDIA NIM",
+    kind: "openai",
+    baseUrl: "https://integrate.api.nvidia.com/v1",
+    requiresKey: true,
+    docsUrl: "https://build.nvidia.com/llms.txt",
+    keyHelpUrl: "https://build.nvidia.com/settings",
+    blurb: "Free hosted NVIDIA NIM inference for prototyping — no credit card, capped by per-model rate limits (~40 req/min). One nvapi- key for the whole catalog: Llama, DeepSeek, Mistral, Nemotron and more. Trial use only per NVIDIA terms.",
+    defaultModels: [
+      m("meta/llama-3.3-70b-instruct", { free: true }),
+      m("deepseek-ai/deepseek-v4.1-flash", { free: true }),
+      m("nvidia/llama-3.1-70b-instruct", { free: true }),
+    ],
+  },
+  {
+    id: "requesty",
+    name: "Requesty",
+    kind: "openai",
+    baseUrl: "https://router.requesty.ai/v1",
+    requiresKey: true,
+    isRouter: true,
+    docsUrl: "https://docs.requesty.ai/features/free-models",
+    keyHelpUrl: "https://app.requesty.ai/api-keys",
+    blurb: "Gateway with a permanent free tier: 200 requests/day across $0 models (Nemotron 3 Ultra/Super, Gemma 4, Laguna…), no credit card, no expiry. EU endpoint: router.eu.requesty.ai.",
+    defaultModels: [
+      m("nvidia/nemotron-3-ultra-550b-a55b", { free: true }),
+      m("nvidia/nemotron-3-super-120b-a12b", { free: true }),
+      m("google/gemma-4-31b-it", { free: true }),
+      m("poolside/laguna-m.1", { free: true }),
+      m("mistral/leanstral-1-5", { free: true }),
+    ],
+  },
+  {
+    id: "vercel",
+    name: "Vercel AI Gateway",
+    kind: "openai",
+    baseUrl: "https://ai-gateway.vercel.sh/v1",
+    requiresKey: true,
+    isRouter: true,
+    docsUrl: "https://vercel.com/docs/ai-gateway/sdks-and-apis/openai-chat-completions",
+    keyHelpUrl: "https://vercel.com/dashboard/ai-gateway/api-keys",
+    blurb: "Every Vercel team gets $5/month of free AI Gateway credit for free-tier models (plus a few permanently $0 routes), then provider list rates. One key for 300+ models.",
+    defaultModels: [
+      m("nvidia/nemotron-3.5-lightning-free", { free: true }),
+      m("reflection/beam-free", { free: true }),
+      m("poolside/laguna-s-2.1-free", { free: true }),
+      m("openai/gpt-oss-120b"),
+    ],
+  },
+  {
+    id: "cloudflare",
+    name: "Cloudflare Workers AI",
+    kind: "openai",
+    baseUrl: "https://api.cloudflare.com/client/v4/accounts/{account_id}/ai/v1",
+    requiresKey: true,
+    docsUrl: "https://developers.cloudflare.com/workers-ai/configuration/open-ai-compatibility/",
+    keyHelpUrl: "https://dash.cloudflare.com/?to=/:account/ai/workers-ai",
+    blurb: "10,000 Neurons free every day, forever, no credit card — Llama, Qwen, Gemma and GPT-OSS on the Cloudflare edge network. Key format: ACCOUNT_ID:API_TOKEN (paste both from the Workers AI dashboard as one colon-separated string).",
+    defaultModels: [
+      m("@cf/meta/llama-3.3-70b-instruct-fp8-fast", { free: true }),
+      m("@cf/meta/llama-3.1-8b-instruct-fast", { free: true }),
+      m("@cf/openai/gpt-oss-120b", { free: true }),
+      m("@cf/qwen/qwen3-30b-a3b-fp8", { free: true }),
+      m("@cf/google/gemma-4-26b-a4b-it", { free: true }),
+    ],
+  },
+  {
+    id: "dashscope",
+    name: "Qwen Cloud (DashScope)",
+    kind: "openai",
+    baseUrl: "https://dashscope-intl.aliyuncs.com/compatible-mode/v1",
+    requiresKey: true,
+    docsUrl: "https://www.alibabacloud.com/help/en/model-studio/first-api-call-to-qwen",
+    keyHelpUrl: "https://modelstudio.console.alibabacloud.com/",
+    blurb: "Alibaba Qwen API on the international (Singapore) endpoint. Activating Model Studio grants ~1M free tokens per model for 90 days with no card — after quota, usage bills pay-as-you-go, so keep an eye on the spend counters.",
+    defaultModels: [
+      m("qwen3.8-max", { free: true }),
+      m("qwen4-35b-a3b", { free: true }),
+      m("qwen3.8-flash", { free: true }),
+    ],
+  },
+  {
+    id: "siliconflow",
+    name: "SiliconFlow",
+    kind: "openai",
+    baseUrl: "https://api.siliconflow.com/v1",
+    requiresKey: true,
+    isRouter: true,
+    docsUrl: "https://docs.siliconflow.com/en/overview",
+    keyHelpUrl: "https://cloud.siliconflow.com/account/ak",
+    blurb: "Open-model gateway (Qwen, DeepSeek, GLM, Kimi). Small models are permanently free within rate limits and new accounts get starter credit. The .cn endpoint has the widest free set but needs mainland verification.",
+    defaultModels: [
+      m("Qwen/Qwen3-8B", { free: true }),
+      m("Qwen/Qwen2.5-7B-Instruct", { free: true }),
+      m("THUDM/glm-4-9b-chat", { free: true }),
+      m("deepseek-ai/DeepSeek-R1"),
+    ],
+  },
+  {
     id: "openai",
     name: "OpenAI",
     kind: "openai",
@@ -245,8 +344,8 @@ export const PROVIDERS: ProviderDef[] = [
     blurb: "Gemini 2.5 Pro/Flash with thinking parts, huge context.",
     defaultModels: [
       m("gemini-2.5-pro", { contextLength: 1048576 }),
-      m("gemini-2.5-flash", { contextLength: 1048576 }),
-      m("gemini-2.0-flash", { contextLength: 1048576 }),
+      m("gemini-2.5-flash", { contextLength: 1048576, free: true }),
+      m("gemini-2.0-flash", { contextLength: 1048576, free: true }),
       m("gemini-2.5-flash-image", { contextLength: 32768 }),
     ],
   },
@@ -299,8 +398,12 @@ export const PROVIDERS: ProviderDef[] = [
     requiresKey: true,
     docsUrl: "https://docs.mistral.ai",
     keyHelpUrl: "https://console.mistral.ai/api-keys",
-    blurb: "Mistral Large/Medium, Codestral, Magistral reasoning.",
-    defaultModels: [m("mistral-large-latest"), m("mistral-medium-latest"), m("codestral-latest")],
+    blurb: "Mistral Large/Medium, Codestral, Magistral reasoning. Free Experiment tier on La Plateforme (rate-limited).",
+    defaultModels: [
+      m("mistral-large-latest", { free: true }),
+      m("mistral-medium-latest", { free: true }),
+      m("codestral-latest", { free: true }),
+    ],
   },
   {
     id: "ollama",
@@ -338,7 +441,23 @@ export function modelsForProvider(
   for (const mod of [...live, ...defs]) {
     // Guard against poisoned persisted caches (entries without a string id)
     if (!mod || typeof mod.id !== "string" || mod.id.length === 0) continue;
-    if (seen.has(mod.id)) continue;
+    if (seen.has(mod.id)) {
+      // A bundled default may know facts the live-synced entry lacks
+      // (free-tier flag, catalog prices) — upgrade in place.
+      const existing = out.find((x) => x.id === mod.id);
+      if (existing && existing.free === undefined && mod.free !== undefined) {
+        existing.free = mod.free;
+      }
+      if (
+        existing &&
+        existing.priceInputPer1M === undefined &&
+        mod.priceInputPer1M !== undefined
+      ) {
+        existing.priceInputPer1M = mod.priceInputPer1M;
+        existing.priceOutputPer1M = mod.priceOutputPer1M;
+      }
+      continue;
+    }
     seen.add(mod.id);
     out.push(mod);
   }
@@ -393,12 +512,22 @@ export function resolveProvider(
     extraHeaders["HTTP-Referer"] = window.location.origin;
     extraHeaders["X-Title"] = "TuffBYOK";
   }
+  let baseUrl = def.baseUrl;
+  let apiKey = settings.apiKeys[def.id] ?? "";
+  if (def.id === "cloudflare") {
+    // Key format: ACCOUNT_ID:API_TOKEN (the account id belongs in the URL).
+    const sep = apiKey.indexOf(":");
+    if (sep > 0) {
+      baseUrl = baseUrl.replace("{account_id}", apiKey.slice(0, sep).trim());
+      apiKey = apiKey.slice(sep + 1).trim();
+    }
+  }
   return {
     id: def.id,
     name: def.name,
     kind: def.kind,
-    baseUrl: def.baseUrl,
-    apiKey: settings.apiKeys[def.id] ?? "",
+    baseUrl,
+    apiKey,
     useProxy: !!settings.proxyByProvider[def.id],
     extraHeaders,
     isRouter: !!def.isRouter,

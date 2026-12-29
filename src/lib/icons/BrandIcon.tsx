@@ -38,6 +38,12 @@ const FAMILY_DOMAINS: Partial<Record<ModelFamily, string>> = {
   github: "github.com",
   arena: "arena.ai",
   aihubmix: "aihubmix.com",
+  nvidia: "nvidia.com",
+  requesty: "requesty.ai",
+  vercel: "vercel.com",
+  cloudflare: "cloudflare.com",
+  dashscope: "alibabacloud.com",
+  siliconflow: "siliconflow.com",
 };
 
 const FAMILY_LABELS: Record<ModelFamily, string> = {
@@ -64,6 +70,12 @@ const FAMILY_LABELS: Record<ModelFamily, string> = {
   github: "GitHub",
   arena: "Arena",
   aihubmix: "AIHubMix",
+  nvidia: "NVIDIA",
+  requesty: "Requesty",
+  vercel: "Vercel",
+  cloudflare: "Cloudflare",
+  dashscope: "DashScope",
+  siliconflow: "SiliconFlow",
   generic: "Model",
 };
 
