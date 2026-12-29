@@ -656,6 +656,11 @@ function MessageBubble({ message, isLast }: { message: ChatMessage; isLast: bool
             <span className="ml-2 text-[11px] text-zinc-600">
               {[
                 message.latencyMs !== undefined ? formatMs(message.latencyMs) : null,
+                message.latencyMs !== undefined &&
+                message.latencyMs > 0 &&
+                message.tokens?.completion !== undefined
+                  ? `${Math.max(1, Math.round(message.tokens.completion / (message.latencyMs / 1000)))} tok/s`
+                  : null,
                 message.costUsd !== undefined
                   ? message.costUsd === 0
                     ? "$0 · free"

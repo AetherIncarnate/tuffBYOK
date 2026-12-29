@@ -12,6 +12,7 @@ import {
   Loader2,
   Moon,
   PanelLeft,
+  Plus,
   RefreshCw,
   Search,
   Sun,
@@ -157,6 +158,7 @@ function ModelPicker({ anchorRef }: { anchorRef: { current: HTMLDivElement | nul
   const [highlight, setHighlight] = useState(0);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const listRef = useRef<HTMLDivElement>(null);
+  const searchRef = useRef<HTMLInputElement>(null);
   const [pos, setPos] = useState<{ left: number; top: number; width: number; maxHeight: number } | null>(
     null,
   );
@@ -291,6 +293,16 @@ function ModelPicker({ anchorRef }: { anchorRef: { current: HTMLDivElement | nul
   }, [recentModels, query, filtersActive, isAll, scope, modelCache]);
 
   const flat = useMemo(() => [...recentEntries, ...mainEntries], [recentEntries, mainEntries]);
+
+  // Focus the search box only for precise pointers (mouse/trackpad).
+  // On touch screens, opening the picker would otherwise immediately
+  // pop up the on-screen keyboard and cover half the list.
+  useEffect(() => {
+    if (!open) return;
+    if (window.matchMedia("(pointer: fine)").matches) {
+      searchRef.current?.focus({ preventScroll: true });
+    }
+  }, [open]);
 
   useEffect(() => {
     setHighlight(0);
@@ -477,7 +489,10 @@ function ModelPicker({ anchorRef }: { anchorRef: { current: HTMLDivElement | nul
                       : `Search ${scopedEntries.length} models…`
                   }
                   className="w-full bg-transparent text-sm outline-none placeholder:text-zinc-500"
-                  autoFocus
+                  ref={searchRef}
+                  autoComplete="off"
+                  autoCorrect="off"
+                  spellCheck={false}
                 />
               </div>
               <button
@@ -638,6 +653,7 @@ export function TopBar() {
   const setModelPickerOpen = useStore((s) => s.setModelPickerOpen);
   const setSettingsOpen = useStore((s) => s.setSettingsOpen);
   const theme = useStore((s) => s.theme);
+  const newThread = useStore((s) => s.newThread);
   const setTheme = useStore((s) => s.setTheme);
   const anchorRef = useRef<HTMLDivElement>(null);
 
@@ -698,6 +714,14 @@ export function TopBar() {
           aria-label="API keys and settings"
         >
           <KeyRound size={15} />
+        </button>
+        <button
+          onClick={() => void newThread()}
+          className="glass flex h-9 w-9 shrink-0 items-center justify-center rounded-[10px] text-zinc-300 transition hover:text-zinc-50"
+          title="New chat (⌘K)"
+          aria-label="New chat"
+        >
+          <Plus size={16} />
         </button>
         <AuthButton />
         <button

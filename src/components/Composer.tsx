@@ -1,13 +1,14 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { ArrowUp, Brain, Dices, ImagePlus, KeyRound, Mic, Square, X } from "lucide-react";
 import { useStore } from "@/store/useStore";
 import { storage } from "@/lib/storage/indexedDb";
 import type { Attachment } from "@/lib/types";
 import { uid } from "@/lib/types";
-import { getProviderDef } from "@/lib/providers/registry";
+import { getProviderDef, modelsForProvider } from "@/lib/providers/registry";
+import { estimateTokens, formatTokenCount, remoteContextFor } from "@/lib/pricing";
 import { inferCapabilities } from "@/lib/models/detect";
 import { cn } from "@/lib/utils/cn";
 import { hasKeyFor } from "./TopBar";
@@ -38,6 +39,8 @@ export function Composer() {
   const setSettingsOpen = useStore((s) => s.setSettingsOpen);
   const refreshThreads = useStore((s) => s.refreshThreads);
   const surpriseMe = useStore((s) => s.surpriseMe);
+  const modelCache = useStore((s) => s.modelCache);
+  const messages = useStore((s) => s.messages);
 
   const [text, setText] = useState("");
   const [listening, setListening] = useState(false);
@@ -141,6 +144,23 @@ export function Composer() {
     setAttachments([]);
     textareaRef.current?.focus();
   };
+
+  const contextEstimate = useMemo(() => {
+    let tokens = estimateTokens(text);
+    for (const m of messages) {
+      tokens += estimateTokens(m.content);
+      if (m.reasoning) tokens += estimateTokens(m.reasoning);
+    }
+    const activeModel = modelsForProvider(activeProviderId, modelCache).find(
+      (mm) => mm.id === activeModelId,
+    );
+    const limit =
+      activeModel?.contextLength ?? remoteContextFor(activeModelId, activeProviderId);
+    return { tokens, limit };
+  }, [messages, text, activeProviderId, activeModelId, modelCache]);
+  const contextPct = contextEstimate.limit
+    ? Math.min(100, Math.round((contextEstimate.tokens / contextEstimate.limit) * 100))
+    : null;
 
   const modelInfo = inferCapabilities({ id: activeModelId });
   const visionWarning = attachments.length > 0 && !modelInfo.vision;
@@ -291,9 +311,39 @@ export function Composer() {
               <span className={cn("h-1 w-1 rounded-full", thinkingEnabled ? "bg-violet-300" : "bg-zinc-600")} />
             </button>
 
-            <span className="ml-auto hidden pr-1 text-[11px] text-zinc-600 md:block">
-              {text.length > 0 ? `${text.length} chars · ` : ""}Enter ↵ send · Shift+Enter newline
-            </span>
+            <div className="ml-auto flex items-center gap-3 pr-1">
+              {contextEstimate.tokens > 0 && (
+                <span
+                  className="hidden items-center gap-1.5 sm:inline-flex"
+                  title={`Estimated context usage: ~${formatTokenCount(contextEstimate.tokens)} tokens in this chat${contextEstimate.limit ? ` of ${formatTokenCount(contextEstimate.limit)}` : ""}`}
+                >
+                  {contextPct !== null && (
+                    <span className="h-1.5 w-16 overflow-hidden rounded-full bg-white/[0.08]">
+                      <span
+                        className={cn(
+                          "block h-full rounded-full transition-all",
+                          contextPct >= 90
+                            ? "bg-red-400"
+                            : contextPct >= 75
+                              ? "bg-amber-400"
+                              : "bg-violet-400",
+                        )}
+                        style={{ width: `${contextPct}%` }}
+                      />
+                    </span>
+                  )}
+                  <span className="whitespace-nowrap text-[11px] text-zinc-500">
+                    ≈{formatTokenCount(contextEstimate.tokens)}
+                    {contextEstimate.limit
+                      ? ` / ${formatTokenCount(contextEstimate.limit)}`
+                      : ""}
+                  </span>
+                </span>
+              )}
+              <span className="hidden text-[11px] text-zinc-600 md:block">
+                {text.length > 0 ? `${text.length} chars · ` : ""}Enter ↵ send · Shift+Enter newline
+              </span>
+            </div>
 
             {isStreaming ? (
               <button
