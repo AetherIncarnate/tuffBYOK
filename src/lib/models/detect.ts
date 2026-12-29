@@ -23,6 +23,12 @@ export type ModelFamily =
   | "github"
   | "arena"
   | "aihubmix"
+  | "nvidia"
+  | "requesty"
+  | "vercel"
+  | "cloudflare"
+  | "dashscope"
+  | "siliconflow"
   | "zhipu"
   | "generic";
 
@@ -35,6 +41,12 @@ export function detectFamily(modelId: string): ModelFamily {
   const bare = id.split("/").pop() ?? id;
   const hay = `${id} ${bare}`;
   if (/aihubmix/.test(hay)) return "aihubmix";
+  if (/nvidia|nemotron/.test(hay)) return "nvidia";
+  if (/requesty/.test(hay)) return "requesty";
+  if (/vercel/.test(hay)) return "vercel";
+  if (/cloudflare|@cf\//.test(hay)) return "cloudflare";
+  if (/dashscope/.test(hay)) return "dashscope";
+  if (/siliconflow/.test(hay)) return "siliconflow";
   // Claude gets its own family so models show the Claude logo (claude.ai),
   // not the Anthropic company logo — including manual/router model IDs.
   if (/claude/.test(hay)) return "claude";
