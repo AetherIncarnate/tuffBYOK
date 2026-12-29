@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import {
   Brain,
+  CircleUserRound,
   CloudDownload,
   CloudUpload,
   Database,
@@ -13,6 +14,8 @@ import {
   EyeOff,
   KeyRound,
   Loader2,
+  LogIn,
+  LogOut,
   Plus,
   RefreshCw,
   Server,
@@ -41,6 +44,9 @@ import {
 } from "@/lib/cloud/cloudBackup";
 import { formatTokenCount, formatUsd } from "@/lib/pricing";
 import { googleAccountEmail, googleConnect } from "@/lib/cloud/googleDrive";
+import { signOut } from "@/lib/supabase/client";
+import { useSupabaseUser } from "@/lib/supabase/useSupabaseUser";
+import { SignInModal } from "@/components/SignInModal";
 import { MS_CONNECTED_FLAG, MS_ERROR_FLAG, startOneDriveConnect } from "@/lib/cloud/oneDrive";
 import { BrandIcon } from "@/lib/icons/BrandIcon";
 import { detectFamily } from "@/lib/models/detect";
@@ -51,6 +57,7 @@ const TABS = [
   { id: "preferences", label: "Preferences", icon: <SlidersHorizontal size={15} /> },
   { id: "personas", label: "Personas", icon: <UserRound size={15} /> },
   { id: "data", label: "Data & Backup", icon: <Database size={15} /> },
+  { id: "account", label: "Account", icon: <CircleUserRound size={15} /> },
 ] as const;
 
 const PROVIDER_FAMILY: Record<string, ReturnType<typeof detectFamily>> = {
@@ -620,6 +627,89 @@ function PersonasTab() {
   );
 }
 
+// ─── Account tab (Supabase sign-in) ──────────────────────────────────────────
+
+function AccountTab() {
+  const { user, loading } = useSupabaseUser();
+  const [signInOpen, setSignInOpen] = useState(false);
+
+  const provider =
+    ((user?.app_metadata?.provider as string | undefined) ?? "").replace(
+      /^./,
+      (c) => c.toUpperCase(),
+    ) || "Email link";
+  const memberSince = user?.created_at
+    ? new Date(user.created_at).toLocaleDateString(undefined, {
+        year: "numeric",
+        month: "short",
+        day: "numeric",
+      })
+    : null;
+
+  return (
+    <div className="grid gap-4">
+      <div>
+        <h3 className="text-sm font-semibold text-zinc-50">Supabase account</h3>
+        <p className="mt-1 text-[13px] leading-snug text-zinc-400">
+          Sign in to identify yourself across devices. Chats, API keys, and settings stay
+          stored on this device only — signing in does not sync them.
+        </p>
+      </div>
+
+      <div className="glass-strong rounded-[14px] p-4">
+        {loading ? (
+          <div className="h-5 w-40 animate-pulse rounded bg-white/[0.06]" />
+        ) : user ? (
+          <div className="flex flex-wrap items-center gap-3">
+            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-violet-500 to-fuchsia-500 text-sm font-semibold text-white">
+              {(user.email?.trim()[0] ?? "?").toUpperCase()}
+            </div>
+            <div className="min-w-0 flex-1">
+              <div className="truncate text-sm font-medium text-zinc-50">
+                {user.email ?? "Signed in"}
+              </div>
+              <div className="text-[12px] text-zinc-500">
+                via {provider}
+                {memberSince ? ` · member since ${memberSince}` : ""}
+              </div>
+              <div className="mt-0.5 truncate font-mono text-[11px] text-zinc-600" title={user.id}>
+                {user.id}
+              </div>
+            </div>
+            <button
+              onClick={async () => {
+                await signOut();
+              }}
+              className="inline-flex items-center gap-2 rounded-[10px] border border-white/[0.08] bg-white/[0.03] px-3 py-2 text-[13px] text-zinc-200 transition hover:border-white/[0.14] hover:text-zinc-50"
+            >
+              <LogOut size={14} className="text-zinc-500" />
+              Sign out
+            </button>
+          </div>
+        ) : (
+          <div className="flex flex-wrap items-center gap-3">
+            <div className="min-w-0 flex-1">
+              <div className="text-sm font-medium text-zinc-50">Not signed in</div>
+              <div className="text-[12px] leading-snug text-zinc-500">
+                Use Google, GitHub, or a magic email link.
+              </div>
+            </div>
+            <button
+              onClick={() => setSignInOpen(true)}
+              className="inline-flex items-center gap-2 rounded-[10px] bg-violet-500 px-3.5 py-2 text-[13px] font-medium text-white transition hover:bg-violet-400"
+            >
+              <LogIn size={14} />
+              Sign in
+            </button>
+          </div>
+        )}
+      </div>
+
+      <SignInModal open={signInOpen} onClose={() => setSignInOpen(false)} />
+    </div>
+  );
+}
+
 // ─── Data & Backup tab ───────────────────────────────────────────────────────
 // ─── Cloud backup (experimental) ───────────────────────────────────────────
 function CloudBackupCard() {
@@ -1153,6 +1243,7 @@ export function SettingsModal() {
                 {tab === "preferences" && <Preferences />}
                 {tab === "personas" && <PersonasTab />}
                 {tab === "data" && <DataTab />}
+                {tab === "account" && <AccountTab />}
               </div>
             </div>
           </motion.div>
