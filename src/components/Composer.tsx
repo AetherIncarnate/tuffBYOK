@@ -170,7 +170,7 @@ export function Composer() {
   const canSend = (!!text.trim() || attachments.length > 0) && !isStreaming;
 
   return (
-    <div className="pointer-events-none sticky bottom-0 z-30 px-3 pb-3 pt-2 sm:px-4">
+    <div id="composer-bar" className="pointer-events-none sticky bottom-0 z-30 px-3 pb-3 pt-2 sm:px-4">
       <div className="pointer-events-auto mx-auto w-full max-w-3xl">
         <AnimatePresence>
           {attachments.length > 0 && (

@@ -171,12 +171,17 @@ function ModelPicker({ anchorRef }: { anchorRef: { current: HTMLDivElement | nul
     if (!open) return;
     const measure = () => {
       const r = anchorRef.current?.getBoundingClientRect();
-      const vw = window.innerWidth;
-      const vh = window.innerHeight;
+      const vv = window.visualViewport;
+      const vw = vv?.width ?? window.innerWidth;
+      const vh = vv?.height ?? window.innerHeight;
       const width = Math.min(560, vw - 16);
       const top = r ? r.bottom + 8 : 64;
       const left = r ? Math.min(Math.max(8, r.left), Math.max(8, vw - width - 8)) : 8;
-      const maxHeight = Math.max(260, Math.min(640, vh - top - 12));
+      // Never slide under the composer: reserve its current height so the
+      // last model rows stay visible on short/tablet viewports.
+      const composerEl = document.getElementById("composer-bar");
+      const reserve = composerEl ? composerEl.getBoundingClientRect().height + 12 : 124;
+      const maxHeight = Math.max(240, Math.min(640, vh - top - reserve));
       setPos({ left, top, width, maxHeight });
     };
     measure();
@@ -664,7 +669,7 @@ export function TopBar() {
   const family = detectFamily(activeModelId);
 
   return (
-    <header className="pointer-events-none sticky top-0 z-30 flex items-start gap-2 px-3 pt-3 sm:px-4">
+    <header className="pointer-events-none sticky top-0 z-40 flex items-start gap-2 px-3 pt-3 sm:px-4">
       <div ref={anchorRef} className="pointer-events-auto relative flex min-w-0 items-center gap-2">
         <button
           onClick={() => setSidebarOpen(!sidebarOpen)}
