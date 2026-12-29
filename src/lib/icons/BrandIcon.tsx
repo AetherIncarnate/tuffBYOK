@@ -1,18 +1,31 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import type { ModelFamily } from "../models/detect";
 import { useStore } from "@/store/useStore";
 import { cn } from "@/lib/utils/cn";
+import {
+  domainFromBaseUrl,
+  faviconUrlForBaseUrl,
+  modelLogoDomain,
+  providerLogoDomain,
+} from "./modelLogo";
 
 /**
  * Brand logos via the Logo.dev CDN (https://logo.dev) — real, maintained
  * logos resolved by domain, instead of hand-drawn SVG approximations.
  *
+ * Candidates are tried in order, advancing on load error:
+ *   1. the model's own logo domain (grok.com for Grok, claude.ai for
+ *      Claude, chatgpt.com for ChatGPT, …) — see modelLogo.ts
+ *   2. the provider's logo domain
+ *   3. the model family's (creator's) logo domain
+ *   4. the registrable domain derived from the provider base URL
+ *   5. the provider site's own favicon
+ *   6. a neutral monogram tile (deliberately not a fake drawn logo)
+ *
  * URL shape: https://img.logo.dev/{domain}?token=…&size=…&format=webp
  * Requires a free publishable key in NEXT_PUBLIC_LOGO_DEV_TOKEN.
- * Without a token (or if a logo is missing), we fall back to a neutral
- * monogram tile — deliberately not a fake drawn logo.
  */
 const FAMILY_DOMAINS: Partial<Record<ModelFamily, string>> = {
   openai: "openai.com",
@@ -109,29 +122,65 @@ export function BrandIcon({
   size = 18,
   className,
   modelId,
+  providerId,
+  providerBaseUrl,
   useGoogleLogo = false,
 }: {
   family: ModelFamily;
   size?: number;
   className?: string;
-  /** used for the fallback monogram initial on manual/generic model IDs */
+  /** used for model-specific logos (e.g. grok.com for Grok models) and
+   *  the fallback monogram initial on manual/generic model IDs */
   modelId?: string;
+  /** provider id (e.g. "xai", "custom:<endpointId>") — enables the
+   *  provider logo domain and site-favicon fallbacks */
+  providerId?: string;
+  /** provider base URL — enables derived-domain and favicon candidates */
+  providerBaseUrl?: string;
   /** render the Google "G" logo (google.com) instead of the Gemini logo (sign-in buttons) */
   useGoogleLogo?: boolean;
 }) {
   const theme = useStore((s) => s.theme);
-  const [failed, setFailed] = useState(false);
-  const url =
-    family === "google" && useGoogleLogo
-      ? logoUrlForDomain("google.com", 96, theme === "dark")
-      : logoUrlForFamily(family, 96, theme === "dark");
-  // Reset failure state when the resolved logo changes (e.g. switching
-  // to a manually-entered model ID) so the new logo gets a chance to load.
-  useEffect(() => {
-    setFailed(false);
-  }, [url]);
+  const candidates = useMemo(() => {
+    const dark = theme === "dark";
+    const urls: string[] = [];
+    const seen = new Set<string>();
+    const pushDomain = (d: string | undefined | null) => {
+      if (!d || seen.has(d)) return;
+      seen.add(d);
+      const u = logoUrlForDomain(d, 96, dark);
+      if (u) urls.push(u);
+    };
+    const pushUrl = (u: string | null) => {
+      if (!u || seen.has(u)) return;
+      seen.add(u);
+      urls.push(u);
+    };
+    if (useGoogleLogo) {
+      pushDomain("google.com");
+      return urls;
+    }
+    const favicon = faviconUrlForBaseUrl(providerBaseUrl);
+    const isCustom = !!providerId?.startsWith("custom:");
+    // Custom endpoints have no brand: their own favicon comes first.
+    if (isCustom) pushUrl(favicon);
+    pushDomain(modelLogoDomain(modelId));
+    pushDomain(providerLogoDomain(providerId));
+    pushDomain(FAMILY_DOMAINS[family]);
+    pushDomain(domainFromBaseUrl(providerBaseUrl));
+    pushUrl(favicon);
+    return urls;
+  }, [family, modelId, providerId, providerBaseUrl, useGoogleLogo, theme]);
 
-  if (url && !failed) {
+  const [stage, setStage] = useState(0);
+  // Reset the candidate walk whenever the resolved set changes (e.g.
+  // switching models) so the new primary logo gets a chance to load.
+  useEffect(() => {
+    setStage(0);
+  }, [candidates]);
+
+  const url = candidates[stage];
+  if (url) {
     return (
       // eslint-disable-next-line @next/next/no-img-element
       <img
@@ -140,7 +189,7 @@ export function BrandIcon({
         width={size}
         height={size}
         loading="lazy"
-        onError={() => setFailed(true)}
+        onError={() => setStage((s) => s + 1)}
         className={cn("shrink-0 rounded-[22%] object-contain", className)}
         style={{ width: size, height: size }}
       />

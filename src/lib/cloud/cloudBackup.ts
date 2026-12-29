@@ -65,6 +65,8 @@ export function buildSettingsSnapshot() {
     hideUnconfiguredProviders: s.hideUnconfiguredProviders,
     hideLocalProviders: s.hideLocalProviders,
     hiddenProviderIds: s.hiddenProviderIds,
+    favoriteModels: s.favoriteModels,
+    favoriteProviderIds: s.favoriteProviderIds,
     collapseThinkingWhenDone: s.collapseThinkingWhenDone,
     audioReplies: s.audioReplies,
     audioVoice: s.audioVoice,

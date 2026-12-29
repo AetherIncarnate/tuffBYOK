@@ -25,6 +25,7 @@ import {
   Server,
   ShieldAlert,
   SlidersHorizontal,
+  Star,
   Trash2,
   Upload,
   UserRound,
@@ -173,7 +174,8 @@ function PickerVisibilityCard() {
       <h4 className="text-sm font-semibold text-zinc-50">Model picker visibility</h4>
       <p className="mt-1 text-[13px] leading-snug text-zinc-400">
         Choose which providers show up in the model picker provider list. This page always
-        shows everything, so anything hidden can be brought back here.
+        shows everything, so anything hidden can be brought back here. Star a provider
+        (or a model, in the picker) to pin it first.
       </p>
       <div className="mt-1 divide-y divide-white/[0.05]">
         <SyncToggle
@@ -207,6 +209,8 @@ function ProviderCards() {
   const modelCache = useStore((s) => s.modelCache);
   const hiddenProviderIds = useStore((s) => s.hiddenProviderIds);
   const toggleProviderHidden = useStore((s) => s.toggleProviderHidden);
+  const favoriteProviderIds = useStore((s) => s.favoriteProviderIds);
+  const toggleFavoriteProvider = useStore((s) => s.toggleFavoriteProvider);
   const [syncingId, setSyncingId] = useState<string | null>(null);
   const [syncMsg, setSyncMsg] = useState<Record<string, string>>({});
 
@@ -228,6 +232,7 @@ function ProviderCards() {
         const key = apiKeys[p.id] ?? "";
         const ready = p.requiresKey ? !!key : true;
         const isHidden = hiddenProviderIds.includes(p.id);
+        const isFav = favoriteProviderIds.includes(p.id);
         return (
           <div
             key={p.id}
@@ -235,7 +240,12 @@ function ProviderCards() {
           >
             <div className="flex items-start gap-3">
               <div className="glass-inset flex h-10 w-10 shrink-0 items-center justify-center rounded-[10px]">
-                <BrandIcon family={PROVIDER_FAMILY[p.id] ?? detectFamily(p.id)} size={21} />
+                <BrandIcon
+                  family={PROVIDER_FAMILY[p.id] ?? detectFamily(p.id)}
+                  size={21}
+                  providerId={p.id}
+                  providerBaseUrl={p.baseUrl}
+                />
               </div>
               <div className="min-w-0 flex-1">
                 <div className="flex flex-wrap items-center gap-2">
@@ -253,6 +263,17 @@ function ProviderCards() {
                 <p className="mt-0.5 text-xs leading-5 text-zinc-500">{p.blurb}</p>
                 <p className="mt-0.5 truncate font-mono text-[11px] text-zinc-600">{p.baseUrl}</p>
               </div>
+              <button
+                onClick={() => toggleFavoriteProvider(p.id)}
+                className="shrink-0 rounded-[8px] p-1.5 text-zinc-500 transition hover:bg-white/[0.07] hover:text-zinc-100"
+                title={
+                  isFav ? "Unfavourite provider" : "Favourite provider — pin first in the model picker"
+                }
+                aria-label={isFav ? `Unfavourite ${p.name}` : `Favourite ${p.name}`}
+                aria-pressed={isFav}
+              >
+                <Star size={15} className={isFav ? "fill-amber-300 text-amber-300" : undefined} />
+              </button>
               <button
                 onClick={() => toggleProviderHidden(p.id)}
                 className="shrink-0 rounded-[8px] p-1.5 text-zinc-500 transition hover:bg-white/[0.07] hover:text-zinc-100"
@@ -313,6 +334,8 @@ function CustomEndpoints() {
   const endpoints = useStore((s) => s.customEndpoints);
   const hiddenProviderIds = useStore((s) => s.hiddenProviderIds);
   const toggleProviderHidden = useStore((s) => s.toggleProviderHidden);
+  const favoriteProviderIds = useStore((s) => s.favoriteProviderIds);
+  const toggleFavoriteProvider = useStore((s) => s.toggleFavoriteProvider);
   const upsert = useStore((s) => s.upsertCustomEndpoint);
   const remove = useStore((s) => s.deleteCustomEndpoint);
   const fetchModels = useStore((s) => s.fetchModels);
@@ -394,7 +417,13 @@ function CustomEndpoints() {
             )}
           >
             <div className="flex items-start gap-3">
-              <BrandIcon family="openrouter" size={20} className="mt-1" />
+              <BrandIcon
+                family="openrouter"
+                size={20}
+                className="mt-1"
+                providerId={customProviderId(ep.id)}
+                providerBaseUrl={ep.baseUrl}
+              />
               <div className="min-w-0 flex-1">
                 <p className="truncate text-sm font-semibold text-zinc-100">{ep.name}</p>
                 <p className="truncate font-mono text-[11px] text-zinc-500">{ep.baseUrl}</p>
@@ -404,6 +433,26 @@ function CustomEndpoints() {
                 </p>
               </div>
               <div className="flex shrink-0 items-center gap-1.5">
+                <button
+                  onClick={() => toggleFavoriteProvider(customProviderId(ep.id))}
+                  className="rounded-lg p-1.5 text-zinc-500 transition hover:bg-white/[0.08] hover:text-zinc-100"
+                  title={
+                    favoriteProviderIds.includes(customProviderId(ep.id))
+                      ? "Unfavourite provider"
+                      : "Favourite provider — pin first in the model picker"
+                  }
+                  aria-label="Toggle favourite provider"
+                  aria-pressed={favoriteProviderIds.includes(customProviderId(ep.id))}
+                >
+                  <Star
+                    size={14}
+                    className={
+                      favoriteProviderIds.includes(customProviderId(ep.id))
+                        ? "fill-amber-300 text-amber-300"
+                        : undefined
+                    }
+                  />
+                </button>
                 <button
                   onClick={() => toggleProviderHidden(customProviderId(ep.id))}
                   className="rounded-lg p-1.5 text-zinc-500 transition hover:bg-white/[0.08] hover:text-zinc-100"
