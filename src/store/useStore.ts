@@ -47,6 +47,8 @@ export interface Settings {
   hideUnconfiguredProviders: boolean;
   hideLocalProviders: boolean;
   hiddenProviderIds: string[];
+  favoriteModels: Array<{ providerId: string; modelId: string }>;
+  favoriteProviderIds: string[];
   collapseThinkingWhenDone: boolean;
   audioReplies: boolean;
   audioVoice: string;
@@ -101,6 +103,8 @@ const initialSettings: Settings = {
   hideUnconfiguredProviders: false,
   hideLocalProviders: false,
   hiddenProviderIds: [],
+  favoriteModels: [],
+  favoriteProviderIds: [],
   collapseThinkingWhenDone: true,
   audioReplies: false,
   audioVoice: "alloy",
@@ -202,6 +206,18 @@ function sanitizePersistedSettings(raw: unknown): Settings {
     hiddenProviderIds: Array.isArray(r.hiddenProviderIds)
       ? r.hiddenProviderIds.filter((x): x is string => typeof x === "string")
       : [],
+    favoriteModels: Array.isArray(r.favoriteModels)
+      ? r.favoriteModels
+          .filter(
+            (x) => !!x && typeof x.providerId === "string" && typeof x.modelId === "string",
+          )
+          .slice(0, 200)
+      : [],
+    favoriteProviderIds: Array.isArray(r.favoriteProviderIds)
+      ? r.favoriteProviderIds
+          .filter((x): x is string => typeof x === "string")
+          .slice(0, 100)
+      : [],
     collapseThinkingWhenDone: r.collapseThinkingWhenDone !== false,
     audioReplies: !!r.audioReplies,
     audioVoice: typeof r.audioVoice === "string" ? r.audioVoice : "alloy",
@@ -280,6 +296,8 @@ interface Actions {
   setHideUnconfiguredProviders(v: boolean): void;
   setHideLocalProviders(v: boolean): void;
   toggleProviderHidden(providerId: string): void;
+  toggleFavoriteModel(providerId: string, modelId: string): void;
+  toggleFavoriteProvider(providerId: string): void;
   setCollapseThinking(v: boolean): void;
   setAudioReplies(v: boolean): void;
   setAudioVoice(v: string): void;
@@ -691,6 +709,27 @@ export const useStore = create<Store>()(
             : [...s.hiddenProviderIds, providerId],
         }));
       },
+      toggleFavoriteModel(providerId, modelId) {
+        set((s) => {
+          const exists = s.favoriteModels.some(
+            (f) => f.providerId === providerId && f.modelId === modelId,
+          );
+          return {
+            favoriteModels: exists
+              ? s.favoriteModels.filter(
+                  (f) => !(f.providerId === providerId && f.modelId === modelId),
+                )
+              : [{ providerId, modelId }, ...s.favoriteModels].slice(0, 200),
+          };
+        });
+      },
+      toggleFavoriteProvider(providerId) {
+        set((s) => ({
+          favoriteProviderIds: s.favoriteProviderIds.includes(providerId)
+            ? s.favoriteProviderIds.filter((x) => x !== providerId)
+            : [...s.favoriteProviderIds, providerId],
+        }));
+      },
       setCollapseThinking(v) {
         set({ collapseThinkingWhenDone: v });
       },
@@ -755,6 +794,8 @@ export const useStore = create<Store>()(
           hideUnconfiguredProviders: r.hideUnconfiguredProviders ?? false,
           hideLocalProviders: r.hideLocalProviders ?? false,
           hiddenProviderIds: r.hiddenProviderIds ?? [],
+          favoriteModels: r.favoriteModels ?? [],
+          favoriteProviderIds: r.favoriteProviderIds ?? [],
           collapseThinkingWhenDone: r.collapseThinkingWhenDone ?? true,
           audioReplies: r.audioReplies ?? false,
           audioVoice: r.audioVoice ?? "alloy",
@@ -827,6 +868,8 @@ export const useStore = create<Store>()(
         hideUnconfiguredProviders: state.hideUnconfiguredProviders,
         hideLocalProviders: state.hideLocalProviders,
         hiddenProviderIds: state.hiddenProviderIds,
+        favoriteModels: state.favoriteModels,
+        favoriteProviderIds: state.favoriteProviderIds,
         collapseThinkingWhenDone: state.collapseThinkingWhenDone,
         audioReplies: state.audioReplies,
         audioVoice: state.audioVoice,

@@ -15,6 +15,7 @@ import {
   Plus,
   RefreshCw,
   Search,
+  Star,
   Sun,
   Zap,
 } from "lucide-react";
@@ -136,6 +137,10 @@ function ModelPicker({ anchorRef }: { anchorRef: { current: HTMLDivElement | nul
   const hideUnconfiguredProviders = useStore((s) => s.hideUnconfiguredProviders);
   const hideLocalProviders = useStore((s) => s.hideLocalProviders);
   const hiddenProviderIds = useStore((s) => s.hiddenProviderIds);
+  const favoriteModels = useStore((s) => s.favoriteModels);
+  const favoriteProviderIds = useStore((s) => s.favoriteProviderIds);
+  const toggleFavoriteModel = useStore((s) => s.toggleFavoriteModel);
+  const toggleFavoriteProvider = useStore((s) => s.toggleFavoriteProvider);
   const setSettingsOpen = useStore((s) => s.setSettingsOpen);
   const activeProviderId = useStore((s) => s.activeProviderId);
   const activeModelId = useStore((s) => s.activeModelId);
@@ -214,13 +219,18 @@ function ModelPicker({ anchorRef }: { anchorRef: { current: HTMLDivElement | nul
       hideLocal: hideLocalProviders,
       hiddenIds: hiddenProviderIds,
     };
-    return allProviderIds(st).filter((pid) =>
+    const visible = allProviderIds(st).filter((pid) =>
       isProviderVisible(pid, prefs, {
         hasKey: hasKeyFor(pid, { apiKeys, customEndpoints }),
         isLocal: isLocalProvider(pid, customEndpoints),
       }),
     );
-  }, [hideUnconfiguredProviders, hideLocalProviders, hiddenProviderIds, apiKeys, customEndpoints]);
+    // Favourited providers pin to the front, keeping relative order.
+    return [
+      ...visible.filter((pid) => favoriteProviderIds.includes(pid)),
+      ...visible.filter((pid) => !favoriteProviderIds.includes(pid)),
+    ];
+  }, [hideUnconfiguredProviders, hideLocalProviders, hiddenProviderIds, favoriteProviderIds, apiKeys, customEndpoints]);
   const hiddenCount = Math.max(
     0,
     allProviderIds(useStore.getState()).length - providerIds.length,
@@ -270,7 +280,7 @@ function ModelPicker({ anchorRef }: { anchorRef: { current: HTMLDivElement | nul
     [scopedEntries],
   );
 
-  const mainEntries = useMemo(() => {
+  const sortedEntries = useMemo(() => {
     const q = query.trim().toLowerCase();
     const minCtx = ctxFilter === "any" ? undefined : Number(ctxFilter);
     const maxPrice =
@@ -318,6 +328,18 @@ function ModelPicker({ anchorRef }: { anchorRef: { current: HTMLDivElement | nul
     });
   }, [scopedEntries, query, freeOnly, priceFilter, ctxFilter, sizeFilter, sortMode]);
 
+  // Favourited models always float to the top of the filtered/sorted
+  // list, preserving the underlying order within each group.
+  const mainEntries = useMemo(() => {
+    if (favoriteModels.length === 0) return sortedEntries;
+    const isFav = (e: PickerEntry) =>
+      favoriteModels.some((f) => f.providerId === e.providerId && f.modelId === e.model.id);
+    return [
+      ...sortedEntries.filter(isFav),
+      ...sortedEntries.filter((e) => !isFav(e)),
+    ];
+  }, [sortedEntries, favoriteModels]);
+
   const recentEntries = useMemo<PickerEntry[]>(() => {
     if (query.trim() || filtersActive) return [];
     const seen = new Set<string>();
@@ -334,7 +356,27 @@ function ModelPicker({ anchorRef }: { anchorRef: { current: HTMLDivElement | nul
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [recentModels, query, filtersActive, isAll, scope, modelCache]);
 
-  const flat = useMemo(() => [...recentEntries, ...mainEntries], [recentEntries, mainEntries]);
+  const favoriteEntries = useMemo<PickerEntry[]>(() => {
+    if (query.trim() || filtersActive) return [];
+    const seen = new Set<string>();
+    const out: PickerEntry[] = [];
+    for (const f of favoriteModels) {
+      if (!isAll && f.providerId !== scope) continue;
+      const k = `${f.providerId}:${f.modelId}`;
+      if (seen.has(k)) continue;
+      seen.add(k);
+      const found = modelsForProvider(f.providerId, modelCache).find((m) => m.id === f.modelId);
+      if (found) out.push({ providerId: f.providerId, model: found, key: `fav:${k}` });
+      else out.push({ providerId: f.providerId, model: { id: f.modelId }, key: `fav:${k}` });
+    }
+    return out;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [favoriteModels, query, filtersActive, isAll, scope, modelCache]);
+
+  const flat = useMemo(
+    () => [...favoriteEntries, ...recentEntries, ...mainEntries],
+    [favoriteEntries, recentEntries, mainEntries],
+  );
 
   // Keep the active provider chip visible in the horizontally
   // scrollable chip row when the picker opens.
@@ -411,9 +453,16 @@ function ModelPicker({ anchorRef }: { anchorRef: { current: HTMLDivElement | nul
     }
   };
 
+  const baseUrlForProvider = (pid: string) =>
+    getProviderDef(pid)?.baseUrl ??
+    customEndpoints.find((c) => `custom:${c.id}` === pid)?.baseUrl;
+
   const renderRow = (entry: PickerEntry, flatIndex: number) => {
     const mod = entry.model;
     const isActive = entry.providerId === activeProviderId && mod.id === activeModelId;
+    const isFav = favoriteModels.some(
+      (f) => f.providerId === entry.providerId && f.modelId === mod.id,
+    );
     const isHighlighted = flatIndex === highlight;
     return (
       <button
@@ -426,7 +475,13 @@ function ModelPicker({ anchorRef }: { anchorRef: { current: HTMLDivElement | nul
           isActive ? "bg-violet-500/[0.10]" : isHighlighted ? "bg-white/[0.05]" : "hover:bg-white/[0.04]",
         )}
       >
-        <BrandIcon family={detectFamily(mod.id)} size={20} modelId={mod.id} />
+        <BrandIcon
+          family={detectFamily(mod.id)}
+          size={20}
+          modelId={mod.id}
+          providerId={entry.providerId}
+          providerBaseUrl={baseUrlForProvider(entry.providerId)}
+        />
         <span className="min-w-0 flex-1">
           <span className="block truncate text-sm font-medium text-zinc-100">
             {mod.name ?? mod.id}
@@ -438,6 +493,20 @@ function ModelPicker({ anchorRef }: { anchorRef: { current: HTMLDivElement | nul
           </span>
         </span>
         <CapIcons model={mod} />
+        <span
+          role="button"
+          tabIndex={-1}
+          title={isFav ? "Remove from favourites" : "Add to favourites — show first"}
+          aria-label={isFav ? "Remove from favourites" : "Add to favourites"}
+          aria-pressed={isFav}
+          onClick={(e) => {
+            e.stopPropagation();
+            toggleFavoriteModel(entry.providerId, mod.id);
+          }}
+          className="shrink-0 rounded-[6px] p-1 transition hover:bg-white/[0.08]"
+        >
+          <Star size={13} className={isFav ? "fill-amber-300 text-amber-300" : "text-zinc-500"} />
+        </span>
         <span
           role="button"
           tabIndex={-1}
@@ -508,6 +577,7 @@ function ModelPicker({ anchorRef }: { anchorRef: { current: HTMLDivElement | nul
                   const name = providerDisplayName(pid, useStore.getState());
                   const ready = hasKeyFor(pid, { apiKeys, customEndpoints });
                   const isActive = pid === scope;
+                  const isFavProvider = favoriteProviderIds.includes(pid);
                   return (
                     <button
                       key={pid}
@@ -522,6 +592,23 @@ function ModelPicker({ anchorRef }: { anchorRef: { current: HTMLDivElement | nul
                     >
                       <span className={cn("h-1.5 w-1.5 rounded-full", ready ? "bg-emerald-400" : "bg-amber-400")} />
                       {name}
+                      <span
+                        role="button"
+                        tabIndex={-1}
+                        title={isFavProvider ? "Unfavourite provider" : "Favourite provider — pin first"}
+                        aria-label={isFavProvider ? "Unfavourite provider" : "Favourite provider"}
+                        aria-pressed={isFavProvider}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          toggleFavoriteProvider(pid);
+                        }}
+                        className="rounded-[4px] p-0.5"
+                      >
+                        <Star
+                          size={11}
+                          className={isFavProvider ? "fill-amber-300 text-amber-300" : "text-zinc-500"}
+                        />
+                      </span>
                     </button>
                   );
                 })}
@@ -679,15 +766,25 @@ function ModelPicker({ anchorRef }: { anchorRef: { current: HTMLDivElement | nul
                       : "No models match. Try Sync, clear the search, or enter a model ID below."}
                 </p>
               )}
+              {favoriteEntries.length > 0 && (
+                <>
+                  <p className="px-2.5 pb-1 pt-1.5 font-mono text-[10px] font-medium uppercase tracking-[0.14em] text-zinc-500">
+                    Favourites
+                  </p>
+                  {favoriteEntries.map((entry, i) => renderRow(entry, i))}
+                </>
+              )}
               {recentEntries.length > 0 && (
                 <>
                   <p className="px-2.5 pb-1 pt-1.5 font-mono text-[10px] font-medium uppercase tracking-[0.14em] text-zinc-500">
                     Recent
                   </p>
-                  {recentEntries.map((entry, i) => renderRow(entry, i))}
+                  {recentEntries.map((entry, i) => renderRow(entry, favoriteEntries.length + i))}
                 </>
               )}
-              {mainEntries.map((entry, i) => renderRow(entry, recentEntries.length + i))}
+              {mainEntries.map((entry, i) =>
+                renderRow(entry, favoriteEntries.length + recentEntries.length + i),
+              )}
             </div>
 
             {/* Manual entry */}
@@ -757,7 +854,13 @@ export function TopBar() {
           onClick={() => setModelPickerOpen(!modelPickerOpen)}
           className="glass flex max-w-[min(70vw,420px)] items-center gap-2.5 rounded-[10px] py-1.5 pl-2.5 pr-2 text-left transition hover:border-white/[0.12]"
         >
-          <BrandIcon family={family} size={20} modelId={activeModelId} />
+          <BrandIcon
+            family={family}
+            size={20}
+            modelId={activeModelId}
+            providerId={activeProviderId}
+            providerBaseUrl={resolved?.baseUrl}
+          />
           <span className="min-w-0 leading-tight">
             <span className="flex items-center gap-2">
               <span className="truncate text-sm font-medium tracking-tight text-zinc-50">
