@@ -127,7 +127,7 @@ export function BrandIcon({
   // For manual/generic model IDs, initial from the model ID itself.
   const label = FAMILY_LABELS[family];
   const initial =
-    family === "generic" && modelId
+    family === "generic" && typeof modelId === "string" && modelId.length > 0
       ? (modelId.split("/").pop() ?? modelId).replace(/^[^a-zA-Z0-9]+/, "").charAt(0).toUpperCase() || "M"
       : label.charAt(0);
   return (

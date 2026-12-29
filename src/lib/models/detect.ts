@@ -28,6 +28,7 @@ export type ModelFamily =
 /** Detect the model *family* from a model id — works through routers too,
  *  e.g. `anthropic/claude-3.7-sonnet` via OpenRouter → "anthropic". */
 export function detectFamily(modelId: string): ModelFamily {
+  if (typeof modelId !== "string" || modelId.length === 0) return "generic";
   const id = modelId.toLowerCase();
   // Strip router prefix segments like "anthropic/" "openrouter/" "meta-llama/"
   const bare = id.split("/").pop() ?? id;
@@ -72,7 +73,9 @@ const FREE_ID_PATTERNS = [/:free\b/, /-free\b/, /\bfree\b/];
 const ZERO_PRICING = /^\$0(?:\.0+)?\s*\/\s*\$0(?:\.0+)?/;
 
 export function isFreeModel(m: ModelInfo): boolean {
+  if (!m || typeof m !== "object") return false;
   if (m.free !== undefined) return m.free;
+  if (typeof m.id !== "string") return false;
   const id = m.id.toLowerCase();
   if (FREE_ID_PATTERNS.some((r) => r.test(id))) return true;
   if (m.pricing && ZERO_PRICING.test(m.pricing.trim())) return true;
@@ -80,7 +83,7 @@ export function isFreeModel(m: ModelInfo): boolean {
 }
 
 export function inferCapabilities(m: ModelInfo): ModelInfo {
-  const id = m.id.toLowerCase();
+  const id = typeof m?.id === "string" ? m.id.toLowerCase() : "";
   return {
     ...m,
     reasoning: m.reasoning ?? REASONING_PATTERNS.some((r) => r.test(id)),
@@ -100,6 +103,7 @@ export function capabilityPills(m?: ModelInfo): string[] {
 }
 
 export function isFastModel(modelId: string): boolean {
+  if (typeof modelId !== "string") return false;
   return /flash|haiku|mini|nano|instant|speed|turbo|8b|7b|small/.test(modelId.toLowerCase());
 }
 

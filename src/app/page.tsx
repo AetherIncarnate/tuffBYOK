@@ -8,6 +8,7 @@ import { TopBar } from "@/components/TopBar";
 import { Composer } from "@/components/Composer";
 import { MessageList } from "@/components/MessageList";
 import { SettingsModal } from "@/components/SettingsModal";
+import { ErrorBoundary } from "@/components/ErrorBoundary";
 import { BrandIcon } from "@/lib/icons/BrandIcon";
 import { detectFamily } from "@/lib/models/detect";
 
@@ -152,6 +153,7 @@ export default function Home() {
   return (
     <div className="relative flex h-dvh overflow-hidden">
       <div className="mesh-canvas" aria-hidden="true" />
+      <ErrorBoundary>
       <div className="relative z-10 flex min-w-0 flex-1">
         <Sidebar />
         <main className="flex min-w-0 flex-1 flex-col">
@@ -169,6 +171,7 @@ export default function Home() {
         </main>
       </div>
       <SettingsModal />
+      </ErrorBoundary>
     </div>
   );
 }

@@ -82,7 +82,7 @@ export function MarkdownContent({ content, streaming }: { content: string; strea
     <div className={cn("md-body", streaming && "streaming-caret")}>
       <ReactMarkdown
         remarkPlugins={[remarkGfm, remarkMath]}
-        rehypePlugins={[rehypeHighlight({ languages: allLanguages, detect: true }), rehypeKatex]}
+        rehypePlugins={[[rehypeHighlight, { languages: allLanguages, detect: true }], rehypeKatex]}
         components={{
           pre: ({ children }: any) => <CodeBlock>{children}</CodeBlock>,
           code: ({ children, ...props }: any) => {
