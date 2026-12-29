@@ -43,6 +43,18 @@ export const PROVIDERS: ProviderDef[] = [
     ],
   },
   {
+    id: "arena",
+    name: "Arena",
+    kind: "openai",
+    baseUrl: "https://api.arena.ai/v1",
+    requiresKey: true,
+    isRouter: true,
+    docsUrl: "https://platform.arena.ai/docs/api",
+    keyHelpUrl: "https://platform.arena.ai/dashboard/keys",
+    blurb: "Arena's own API (platform.arena.ai) — OpenAI-compatible chat + models endpoints, arena-auto routing and direct frontier models. Anthropic format also available at the root base URL.",
+    defaultModels: [m("arena-auto", { reasoning: true })],
+  },
+  {
     id: "literouter",
     name: "LiteRouter",
     kind: "openai",

@@ -1,7 +1,7 @@
 # TuffBYOK — Bring Your Own Key AI Chat
 
 A sleek, **frosted-glass** AI chat workspace (ClickUp Brain MAX–inspired) that runs
-**100% client-side**. Bring your own API keys for OpenAI, Claude, Gemini, OpenRouter, LiteRouter, LinkAPI,
+**100% client-side**. Bring your own API keys for OpenAI, Claude, Gemini, OpenRouter, LiteRouter, LinkAPI, Arena,
 LiteLLM, Groq, DeepSeek, xAI, Mistral, Ollama — or any OpenAI-compatible router — and chat
 with streaming, reasoning visualization, and rich diagnostics. No account, no server database.
 

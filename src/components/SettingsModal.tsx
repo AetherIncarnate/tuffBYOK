@@ -55,6 +55,7 @@ const PROVIDER_FAMILY: Record<string, ReturnType<typeof detectFamily>> = {
   cerebras: "cerebras",
   sambanova: "sambanova",
   github: "github",
+  arena: "arena",
 };
 
 function Toggle({

@@ -36,7 +36,7 @@ import { useStore } from "@/store/useStore";
 import { BrandIcon } from "@/lib/icons/BrandIcon";
 import { detectFamily } from "@/lib/models/detect";
 import { cn, formatMs } from "@/lib/utils/cn";
-import { getProviderDef } from "@/lib/providers/registry";
+import { getProviderDef, resolveProvider } from "@/lib/providers/registry";
 
 // ─── Markdown ────────────────────────────────────────────────────────────────
 function CodeBlock({ children }: { children?: ReactNode }) {
@@ -483,8 +483,10 @@ function MessageBubble({ message, isLast }: { message: ChatMessage; isLast: bool
 
   const isUser = message.role === "user";
   const family = message.modelId ? detectFamily(message.modelId) : "generic";
-  const isRouterProvider =
-    message.providerId === "openrouter" || message.providerId?.startsWith("custom:");
+  const resolvedProvider = message.providerId
+    ? resolveProvider(message.providerId, useStore.getState())
+    : null;
+  const isRouterProvider = !!resolvedProvider?.isRouter;
 
   const copyContent = async () => {
     try {
@@ -589,10 +591,8 @@ function MessageBubble({ message, isLast }: { message: ChatMessage; isLast: bool
           <span className="text-[13px] font-medium text-zinc-200">
             {message.modelId ?? "Assistant"}
           </span>
-          {isRouterProvider && message.providerId && !message.error && (
-            <span className="text-[11px] text-zinc-600">
-              via {message.providerId === "openrouter" ? "OpenRouter" : "router"}
-            </span>
+          {isRouterProvider && resolvedProvider && !message.error && (
+            <span className="text-[11px] text-zinc-600">via {resolvedProvider.name}</span>
           )}
           {message.error && (
             <button
