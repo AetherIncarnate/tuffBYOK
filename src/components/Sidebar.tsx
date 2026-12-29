@@ -2,9 +2,11 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
+import { createPortal } from "react-dom";
 import {
   Check,
   Copy,
+  Keyboard,
   MessageSquareDashed,
   Pencil,
   Pin,
@@ -162,11 +164,81 @@ function ThreadRow({ thread }: { thread: Thread }) {
   );
 }
 
+function ShortcutsModal({ onClose }: { onClose: () => void }) {
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onClose();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [onClose]);
+
+  const rows: Array<[string, string]> = [
+    ["⌘K / Ctrl+K", "New chat"],
+    ["⌘\\ / Ctrl+\\", "Toggle sidebar"],
+    ["/", "Jump to the composer"],
+    ["↑ / ↓ + Enter", "Navigate & pick in the model menu"],
+    ["Esc", "Close menus & dialogs"],
+    ["Enter", "Send message"],
+    ["Shift+Enter", "New line"],
+  ];
+
+  return createPortal(
+    <motion.div
+      initial={{ opacity: 0 }}
+      animate={{ opacity: 1 }}
+      className="fixed inset-0 z-[70] flex items-center justify-center bg-black/55 p-3 backdrop-blur-sm"
+      onClick={onClose}
+    >
+      <motion.div
+        initial={{ opacity: 0, y: 16, scale: 0.98 }}
+        animate={{ opacity: 1, y: 0, scale: 1 }}
+        transition={{ duration: 0.2 }}
+        onClick={(e) => e.stopPropagation()}
+        className="glass-strong w-full max-w-sm rounded-[20px] p-5"
+      >
+        <div className="flex items-center justify-between gap-3">
+          <h3 className="text-base font-semibold text-zinc-50">Keyboard shortcuts</h3>
+          <button
+            onClick={onClose}
+            className="rounded-[8px] p-1.5 text-zinc-400 transition hover:bg-white/[0.07] hover:text-zinc-100"
+            aria-label="Close shortcuts"
+          >
+            <X size={16} />
+          </button>
+        </div>
+        <div className="mt-3 grid gap-0.5">
+          {rows.map(([keys, label]) => (
+            <div key={label} className="flex items-center justify-between gap-3 py-1.5">
+              <span className="text-[13px] text-zinc-400">{label}</span>
+              <span className="flex shrink-0 gap-1">
+                {keys.split(" / ").map((part) => (
+                  <kbd
+                    key={part}
+                    className="rounded-[6px] border border-white/[0.12] bg-white/[0.06] px-1.5 py-0.5 font-mono text-[11px] text-zinc-200"
+                  >
+                    {part}
+                  </kbd>
+                ))}
+              </span>
+            </div>
+          ))}
+        </div>
+        <p className="mt-3 text-[11px] text-zinc-600">
+          On Windows/Linux, use Ctrl in place of ⌘.
+        </p>
+      </motion.div>
+    </motion.div>,
+    document.body,
+  );
+}
+
 function SidebarFooter() {
   const threads = useStore((s) => s.threads);
   const apiKeys = useStore((s) => s.apiKeys);
   const customEndpoints = useStore((s) => s.customEndpoints);
   const setSettingsOpen = useStore((s) => s.setSettingsOpen);
+  const [showShortcuts, setShowShortcuts] = useState(false);
 
   const connected = PROVIDERS.filter((p) => hasKeyFor(p.id, { apiKeys, customEndpoints }));
   const [storageLabel, setStorageLabel] = useState("IndexedDB · local");
@@ -253,12 +325,20 @@ function SidebarFooter() {
       </div>
 
       <button
+        onClick={() => setShowShortcuts(true)}
+        className="glass-inset mt-2 flex w-full items-center gap-2.5 rounded-[10px] px-3 py-2.5 text-sm text-zinc-300 transition hover:bg-white/[0.05]"
+      >
+        <Keyboard size={15} className="text-zinc-500" />
+        Keyboard shortcuts
+      </button>
+      <button
         onClick={() => setSettingsOpen(true, "providers")}
         className="glass-inset mt-2 flex w-full items-center gap-2.5 rounded-[10px] px-3 py-2.5 text-sm text-zinc-300 transition hover:bg-white/[0.05]"
       >
         <SettingsIcon size={15} className="text-zinc-500" />
         API Keys &amp; Settings
       </button>
+      {showShortcuts && <ShortcutsModal onClose={() => setShowShortcuts(false)} />}
     </div>
   );
 }

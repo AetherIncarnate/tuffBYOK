@@ -59,6 +59,8 @@ Your keys and chats are **never** stored on Vercel — they live in the visitor'
 
 ## Features
 
+- **Context meter** — the composer shows an estimated token count for the current chat against the model's context window (bar turns amber past 75%, red past 90%).
+- **Keyboard shortcuts** — `/` jumps to the composer, ⌘K new chat, ⌘\ toggles the sidebar (full list via the sidebar's Keyboard shortcuts button).
 - **Frosted glass UI** — deep obsidian canvas, ambient mesh gradients, glass sidebar,
   floating header pill, model popover, settings modal, thinking cards and composer.
   Dark and light themes (top-right toggle).
