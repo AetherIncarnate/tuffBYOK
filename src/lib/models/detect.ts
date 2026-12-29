@@ -96,3 +96,19 @@ export function formatContext(n?: number): string | undefined {
   if (n >= 1_000) return `${Math.round(n / 1_000)}K ctx`;
   return `${n} ctx`;
 }
+
+/** Image-generation models (route to /images/generations or media chat calls). */
+const IMAGE_MODEL_PATTERNS = [
+  /gpt-image/, /dall-e/, /imagen/, /flux/, /ideogram/, /recraft/,
+  /midjourney/, /stable-diffusion/, /sdxl/, /nano-banana/,
+  /gemini-[\w.-]*image/, /image-(?:gen|generation|preview)/, /seedream/, /qwen-image/,
+];
+export function isImageModel(modelId: string): boolean {
+  const id = modelId.toLowerCase();
+  return IMAGE_MODEL_PATTERNS.some((r) => r.test(id));
+}
+
+/** Video-generation models (playback supported when a URL/data part returns). */
+export function isVideoModel(modelId: string): boolean {
+  return /sora|veo|kling|runway|pika|luma|video/.test(modelId.toLowerCase());
+}

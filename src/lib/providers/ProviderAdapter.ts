@@ -1,4 +1,4 @@
-import type { ModelInfo, ResolvedProvider } from "../types";
+import type { MediaPart, ModelInfo, ResolvedProvider } from "../types";
 
 /**
  * ProviderAdapter — the single seam between the UI/store and model APIs.
@@ -17,6 +17,10 @@ export interface StreamChunk {
   content?: string;
   reasoning?: string;
   usage?: { prompt?: number; completion?: number };
+  /** generated media (images/video/audio) returned by the model */
+  media?: MediaPart[];
+  /** base64 audio chunk for streamed audio replies (accumulated by the engine) */
+  audioData?: string;
 }
 
 export interface ChatCompletionRequest {
@@ -26,6 +30,8 @@ export interface ChatCompletionRequest {
   system?: string;
   temperature?: number;
   thinkingEnabled?: boolean;
+  /** when set, request an audio reply in this voice (OpenAI audio models) */
+  audioVoice?: string;
   signal?: AbortSignal;
 }
 

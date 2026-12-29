@@ -1,8 +1,135 @@
-import type { ModelInfo } from "../types";
+import type { MediaPart, ModelInfo } from "../types";
 import type { ChatCompletionRequest, ProviderAdapter, StreamChunk } from "./ProviderAdapter";
 import { ensureOk, fetchVia, readSse, ThinkSplitter } from "./http";
 import { ProviderError } from "../errors";
-import { inferCapabilities } from "../models/detect";
+import { inferCapabilities, isImageModel } from "../models/detect";
+
+
+/** Best-effort media extraction from chat payloads (routers vary widely). */
+function mediaFromUrl(url: string, mimeHint?: string): MediaPart {
+  const mime = mimeHint ?? (/^data:([^;,]+)/.exec(url)?.[1] ?? "");
+  let kind: MediaPart["kind"] = "image";
+  if (mime.startsWith("video/") || /\.(mp4|webm|mov)(\?|$)/i.test(url)) kind = "video";
+  else if (mime.startsWith("audio/") || /\.(mp3|wav|ogg|m4a|flac)(\?|$)/i.test(url)) kind = "audio";
+  return url.startsWith("data:")
+    ? { kind, dataUrl: url, mime: mime || undefined }
+    : { kind, url, mime: mime || undefined };
+}
+
+function extractMedia(obj: any): MediaPart[] {
+  if (!obj || typeof obj !== "object") return [];
+  const out: MediaPart[] = [];
+  const pushUrl = (url: unknown, mime?: string) => {
+    if (typeof url === "string" && url.length > 0) out.push(mediaFromUrl(url, mime));
+  };
+  if (Array.isArray(obj.images)) {
+    for (const item of obj.images) {
+      if (typeof item === "string") pushUrl(item);
+      else if (item?.b64_json) {
+        out.push({ kind: "image", dataUrl: `data:image/png;base64,${item.b64_json}`, mime: "image/png" });
+      } else pushUrl(item?.image_url?.url ?? item?.url, item?.mime_type ?? item?.mimeType);
+    }
+  }
+  pushUrl(obj.image_url?.url);
+  pushUrl(obj.video_url?.url ?? obj.video?.url);
+  pushUrl(typeof obj.audio_url === "string" ? obj.audio_url : obj.audio_url?.url ?? obj.audio?.url);
+  if (Array.isArray(obj.content)) {
+    for (const part of obj.content) {
+      if (part?.type === "image_url") pushUrl(part.image_url?.url);
+      else if (part?.type === "video_url") pushUrl(part.video_url?.url ?? part.video?.url);
+      else if (part?.type === "image" && part.image?.url) pushUrl(part.image.url);
+    }
+  }
+  return out;
+}
+
+function buildWireMessages(req: ChatCompletionRequest): any[] {
+  const messages: any[] = [];
+  if (req.system) messages.push({ role: "system", content: req.system });
+  for (const m of req.messages) {
+    if (m.images && m.images.length && m.role === "user") {
+      messages.push({
+        role: m.role,
+        content: [
+          { type: "text", text: m.content },
+          ...m.images.map((url) => ({ type: "image_url", image_url: { url } })),
+        ],
+      });
+    } else {
+      messages.push({ role: m.role, content: m.content });
+    }
+  }
+  return messages;
+}
+
+/** Image-generation branch: OpenAI /images/generations, routers via chat media. */
+async function* streamImageGeneration(
+  req: ChatCompletionRequest,
+): AsyncGenerator<StreamChunk> {
+  const { provider, modelId } = req;
+  const prompt =
+    [...req.messages].reverse().find((m) => m.role === "user")?.content?.trim() ||
+    "Generate an image";
+  const headers: Record<string, string> = {
+    "content-type": "application/json",
+    ...(provider.apiKey ? { authorization: `Bearer ${provider.apiKey}` } : {}),
+    ...provider.extraHeaders,
+  };
+  const base = provider.baseUrl.replace(/\/$/, "");
+
+  if (provider.id === "openai") {
+    const res = await fetchVia(`${base}/images/generations`, {
+      method: "POST",
+      headers,
+      body: JSON.stringify({
+        model: modelId,
+        prompt,
+        n: 1,
+        size: "1024x1024",
+        ...(modelId.startsWith("dall-e-3") ? { response_format: "b64_json" } : {}),
+      }),
+      signal: req.signal,
+    }, provider.useProxy);
+    await ensureOk(res);
+    const json = await res.json();
+    const item = json?.data?.[0];
+    if (item?.b64_json) {
+      yield { media: [{ kind: "image", dataUrl: `data:image/png;base64,${item.b64_json}`, mime: "image/png" }] };
+    } else if (item?.url) {
+      yield { media: [{ kind: "image", url: item.url }] };
+    } else {
+      throw new ProviderError("Image response contained no image data", res.status, json);
+    }
+    return;
+  }
+
+  // Routers / custom endpoints: ask for image modality over chat completions.
+  const res = await fetchVia(`${base}/chat/completions`, {
+    method: "POST",
+    headers,
+    body: JSON.stringify({
+      model: modelId,
+      messages: buildWireMessages(req),
+      modalities: ["image", "text"],
+      stream: false,
+    }),
+    signal: req.signal,
+  }, provider.useProxy);
+  await ensureOk(res);
+  const json = await res.json();
+  const message = json?.choices?.[0]?.message;
+  const media = extractMedia(message);
+  if (media.length) yield { media };
+  const text = typeof message?.content === "string"
+    ? message.content
+    : Array.isArray(message?.content)
+      ? message.content.filter((part: any) => part?.type === "text").map((part: any) => part.text).join("")
+      : "";
+  if (text) yield { content: text };
+  if (!media.length && !text) {
+    throw new ProviderError("Image model returned no image data", res.status, json);
+  }
+}
 
 /**
  * Generic OpenAI-compatible adapter. Powers OpenAI, OpenRouter, Groq,
@@ -52,23 +179,12 @@ export const openAICompatAdapter: ProviderAdapter = {
 
   async *streamChat(req) {
     const { provider, modelId } = req;
-    const splitter = new ThinkSplitter();
-
-    const messages: any[] = [];
-    if (req.system) messages.push({ role: "system", content: req.system });
-    for (const m of req.messages) {
-      if (m.images && m.images.length && m.role === "user") {
-        messages.push({
-          role: m.role,
-          content: [
-            { type: "text", text: m.content },
-            ...m.images.map((url) => ({ type: "image_url", image_url: { url } })),
-          ],
-        });
-      } else {
-        messages.push({ role: m.role, content: m.content });
-      }
+    if (isImageModel(modelId)) {
+      yield* streamImageGeneration(req);
+      return;
     }
+    const splitter = new ThinkSplitter();
+    const messages = buildWireMessages(req);
 
     const body: Record<string, unknown> = {
       model: modelId,
@@ -76,6 +192,10 @@ export const openAICompatAdapter: ProviderAdapter = {
       stream: true,
       temperature: req.temperature ?? 0.7,
     };
+    if (req.audioVoice) {
+      body.modalities = ["text", "audio"];
+      body.audio = { voice: req.audioVoice, format: "wav" };
+    }
     if (provider.id === "openrouter") {
       // Ask OpenRouter to surface reasoning tokens in `delta.reasoning`.
       body.reasoning = { enabled: !!req.thinkingEnabled };
@@ -115,6 +235,7 @@ export const openAICompatAdapter: ProviderAdapter = {
         (typeof delta.reasoning === "string" && delta.reasoning) ||
         "";
       const split = splitter.push(rawContent);
+      const media = [...extractMedia(delta), ...extractMedia(choice?.message)];
       const chunk: StreamChunk = {
         content: split.content || undefined,
         reasoning: (split.reasoning || fieldReasoning) || undefined,
@@ -122,7 +243,11 @@ export const openAICompatAdapter: ProviderAdapter = {
           ? { prompt: evt.usage.prompt_tokens, completion: evt.usage.completion_tokens }
           : undefined,
       };
-      if (chunk.content || chunk.reasoning || chunk.usage) yield chunk;
+      if (media.length) chunk.media = media;
+      if (typeof delta.audio?.data === "string" && delta.audio.data) {
+        chunk.audioData = delta.audio.data;
+      }
+      if (chunk.content || chunk.reasoning || chunk.usage || chunk.media || chunk.audioData) yield chunk;
     }
     const tail = splitter.flush();
     if (tail.content || tail.reasoning) {

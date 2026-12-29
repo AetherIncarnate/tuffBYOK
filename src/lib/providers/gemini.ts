@@ -87,6 +87,29 @@ export const geminiAdapter: ProviderAdapter = {
       }
       const parts: any[] = evt?.candidates?.[0]?.content?.parts ?? [];
       for (const part of parts) {
+        const inline = part.inlineData ?? part.inline_data;
+        if (inline?.data) {
+          const mime: string = inline.mimeType ?? inline.mime_type ?? "image/png";
+          const kind = mime.startsWith("audio/")
+            ? ("audio" as const)
+            : mime.startsWith("video/")
+              ? ("video" as const)
+              : ("image" as const);
+          yield { media: [{ kind, dataUrl: `data:${mime};base64,${inline.data}`, mime }] };
+          continue;
+        }
+        const file = part.fileData ?? part.file_data;
+        if (file?.fileUri || file?.file_uri) {
+          const mime: string | undefined = file.mimeType ?? file.mime_type;
+          const uri: string = file.fileUri ?? file.file_uri;
+          const kind = mime?.startsWith("video/")
+            ? ("video" as const)
+            : mime?.startsWith("audio/")
+              ? ("audio" as const)
+              : ("image" as const);
+          yield { media: [{ kind, url: uri, mime }] };
+          continue;
+        }
         if (typeof part.text !== "string") continue;
         if (part.thought) yield { reasoning: part.text };
         else yield { content: part.text };
