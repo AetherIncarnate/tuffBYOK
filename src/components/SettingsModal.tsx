@@ -107,6 +107,14 @@ const PROVIDER_FAMILY: Record<string, ReturnType<typeof detectFamily>> = {
   cloudflare: "cloudflare",
   dashscope: "dashscope",
   siliconflow: "siliconflow",
+  together: "together",
+  fireworks: "fireworks",
+  deepinfra: "deepinfra",
+  nebius: "nebius",
+  chutes: "chutes",
+  aimlapi: "aimlapi",
+  novita: "novita",
+  replicate: "replicate",
 };
 
 function Toggle({
@@ -211,6 +219,8 @@ function ProviderCards() {
   const toggleProviderHidden = useStore((s) => s.toggleProviderHidden);
   const favoriteProviderIds = useStore((s) => s.favoriteProviderIds);
   const toggleFavoriteProvider = useStore((s) => s.toggleFavoriteProvider);
+  const secondaryApiKeys = useStore((s) => s.secondaryApiKeys);
+  const setSecondaryApiKey = useStore((s) => s.setSecondaryApiKey);
   const [syncingId, setSyncingId] = useState<string | null>(null);
   const [syncMsg, setSyncMsg] = useState<Record<string, string>>({});
 
@@ -230,7 +240,8 @@ function ProviderCards() {
     <div className="flex flex-col gap-3">
       {PROVIDERS.map((p) => {
         const key = apiKeys[p.id] ?? "";
-        const ready = p.requiresKey ? !!key : true;
+        const secondaryKey = secondaryApiKeys[p.id] ?? "";
+        const ready = p.requiresKey ? !!(key || secondaryKey) : true;
         const isHidden = hiddenProviderIds.includes(p.id);
         const isFav = favoriteProviderIds.includes(p.id);
         return (
@@ -287,8 +298,17 @@ function ProviderCards() {
 
             <div className="mt-3 flex flex-col gap-2.5 sm:flex-row sm:items-center">
               {p.requiresKey ? (
-                <div className="flex-1">
+                <div className="flex flex-1 flex-col gap-2">
                   <KeyInput value={key} onChange={(v) => setApiKey(p.id, v)} placeholder={`${p.name} API key`} />
+                  <KeyInput
+                    value={secondaryKey}
+                    onChange={(v) => setSecondaryApiKey(p.id, v)}
+                    placeholder={`${p.name} backup API key (optional)`}
+                  />
+                  <p className="text-[11px] leading-snug text-zinc-600">
+                    If the first key fails (auth, quota, rate limit), requests retry once with the
+                    backup key and prefer whichever key works.
+                  </p>
                 </div>
               ) : (
                 <p className="flex-1 text-xs text-zinc-500">No key needed for local Ollama.</p>
@@ -348,6 +368,7 @@ function CustomEndpoints() {
     name: "",
     baseUrl: "http://localhost:4000/v1",
     apiKey: "",
+    secondaryApiKey: "",
     headers: "",
     useProxy: false,
   };
@@ -529,6 +550,18 @@ function CustomEndpoints() {
             <div className="mt-3">
               <span className="mb-1 block text-[11px] font-medium uppercase tracking-wide text-zinc-500">API key</span>
               <KeyInput value={editing.apiKey} onChange={(v) => setEditing({ ...editing, apiKey: v })} />
+            </div>
+            <div className="mt-3">
+              <span className="mb-1 block text-[11px] font-medium uppercase tracking-wide text-zinc-500">
+                Backup API key (optional)
+              </span>
+              <KeyInput
+                value={editing.secondaryApiKey ?? ""}
+                onChange={(v) => setEditing({ ...editing, secondaryApiKey: v })}
+              />
+              <p className="mt-1 text-[11px] text-zinc-600">
+                Auto-rotates when the first key fails (auth, quota, rate limit).
+              </p>
             </div>
             <label className="mt-3 block">
               <span className="mb-1 block text-[11px] font-medium uppercase tracking-wide text-zinc-500">

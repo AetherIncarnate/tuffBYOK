@@ -50,6 +50,7 @@ export function buildSettingsSnapshot() {
   const s = useStore.getState();
   return {
     apiKeys: s.apiKeys,
+    secondaryApiKeys: s.secondaryApiKeys,
     customEndpoints: s.customEndpoints,
     proxyByProvider: s.proxyByProvider,
     activeProviderId: s.activeProviderId,

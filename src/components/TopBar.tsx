@@ -8,6 +8,7 @@ import {
   Check,
   ChevronDown,
   Eye,
+  Image as ImageIcon,
   KeyRound,
   Loader2,
   Moon,
@@ -17,6 +18,7 @@ import {
   Search,
   Star,
   Sun,
+  Video,
   Zap,
 } from "lucide-react";
 import { useStore } from "@/store/useStore";
@@ -25,12 +27,13 @@ import { isProviderVisible } from "@/lib/providers/visibility";
 import type { ModelInfo } from "@/lib/types";
 import { BrandIcon } from "@/lib/icons/BrandIcon";
 import { AuthButton } from "@/components/AuthButton";
-import { detectFamily, formatContext, isFreeModel, isFastModel, parseParamBillions } from "@/lib/models/detect";
+import { detectFamily, formatContext, isFreeModel, isFastModel, isImageModel, isVideoModel, parseParamBillions } from "@/lib/models/detect";
 import { cn } from "@/lib/utils/cn";
 import { remoteContextFor, resolvePricing } from "@/lib/pricing";
 
 export function hasKeyFor(providerId: string, state: {
   apiKeys: Record<string, string>;
+  secondaryApiKeys?: Record<string, string>;
   customEndpoints: { id: string; baseUrl: string }[];
 }): boolean {
   if (providerId.startsWith("custom:")) {
@@ -38,7 +41,7 @@ export function hasKeyFor(providerId: string, state: {
   }
   const def = getProviderDef(providerId);
   if (def && !def.requiresKey) return true;
-  return !!state.apiKeys[providerId];
+  return !!state.apiKeys[providerId] || !!state.secondaryApiKeys?.[providerId];
 }
 
 /** Restrained capability indicators for picker rows — small neutral glyphs, not rainbow pills. */
@@ -49,6 +52,16 @@ function CapIcons({ model }: { model?: ModelInfo }) {
       {isFreeModel(model) && (
         <span title="Free model" className="font-mono text-[10px] font-medium uppercase tracking-wide text-emerald-300">
           Free
+        </span>
+      )}
+      {isImageModel(model.id) && (
+        <span title="Image generation model" className="inline-flex items-center">
+          <ImageIcon size={12} className="text-violet-300" />
+        </span>
+      )}
+      {isVideoModel(model.id) && (
+        <span title="Video generation model" className="inline-flex items-center">
+          <Video size={12} className="text-violet-300" />
         </span>
       )}
       {model.reasoning && (
@@ -149,6 +162,7 @@ function ModelPicker({ anchorRef }: { anchorRef: { current: HTMLDivElement | nul
   const fetchModels = useStore((s) => s.fetchModels);
   const modelCache = useStore((s) => s.modelCache);
   const apiKeys = useStore((s) => s.apiKeys);
+  const secondaryApiKeys = useStore((s) => s.secondaryApiKeys);
   const customEndpoints = useStore((s) => s.customEndpoints);
   const recentModels = useStore((s) => s.recentModels);
 
@@ -221,7 +235,7 @@ function ModelPicker({ anchorRef }: { anchorRef: { current: HTMLDivElement | nul
     };
     const visible = allProviderIds(st).filter((pid) =>
       isProviderVisible(pid, prefs, {
-        hasKey: hasKeyFor(pid, { apiKeys, customEndpoints }),
+        hasKey: hasKeyFor(pid, { apiKeys, secondaryApiKeys, customEndpoints }),
         isLocal: isLocalProvider(pid, customEndpoints),
       }),
     );
@@ -230,7 +244,7 @@ function ModelPicker({ anchorRef }: { anchorRef: { current: HTMLDivElement | nul
       ...visible.filter((pid) => favoriteProviderIds.includes(pid)),
       ...visible.filter((pid) => !favoriteProviderIds.includes(pid)),
     ];
-  }, [hideUnconfiguredProviders, hideLocalProviders, hiddenProviderIds, favoriteProviderIds, apiKeys, customEndpoints]);
+  }, [hideUnconfiguredProviders, hideLocalProviders, hiddenProviderIds, favoriteProviderIds, apiKeys, secondaryApiKeys, customEndpoints]);
   const hiddenCount = Math.max(
     0,
     allProviderIds(useStore.getState()).length - providerIds.length,
@@ -412,7 +426,7 @@ function ModelPicker({ anchorRef }: { anchorRef: { current: HTMLDivElement | nul
       ?.scrollIntoView({ block: "nearest" });
   }, [highlight]);
 
-  const keyReady = hasKeyFor(isAll ? activeProviderId : scope, { apiKeys, customEndpoints });
+  const keyReady = hasKeyFor(isAll ? activeProviderId : scope, { apiKeys, secondaryApiKeys, customEndpoints });
   const resolvedScopeName = isAll ? "all providers" : (resolveProvider(scope, useStore.getState())?.name ?? scope);
 
   const sync = async () => {
@@ -420,7 +434,7 @@ function ModelPicker({ anchorRef }: { anchorRef: { current: HTMLDivElement | nul
     setSyncError(null);
     try {
       if (isAll) {
-        const ids = providerIds.filter((pid) => hasKeyFor(pid, { apiKeys, customEndpoints }));
+        const ids = providerIds.filter((pid) => hasKeyFor(pid, { apiKeys, secondaryApiKeys, customEndpoints }));
         if (ids.length === 0) throw new Error("No providers with a key configured — add a key in Settings first.");
         const results = await Promise.allSettled(ids.map((id) => fetchModels(id)));
         const ok = results.filter((r) => r.status === "fulfilled").length;
@@ -575,7 +589,7 @@ function ModelPicker({ anchorRef }: { anchorRef: { current: HTMLDivElement | nul
                 </button>
                 {providerIds.map((pid) => {
                   const name = providerDisplayName(pid, useStore.getState());
-                  const ready = hasKeyFor(pid, { apiKeys, customEndpoints });
+                  const ready = hasKeyFor(pid, { apiKeys, secondaryApiKeys, customEndpoints });
                   const isActive = pid === scope;
                   const isFavProvider = favoriteProviderIds.includes(pid);
                   return (
@@ -823,6 +837,7 @@ export function TopBar() {
   const activeModelId = useStore((s) => s.activeModelId);
   const modelCache = useStore((s) => s.modelCache);
   const apiKeys = useStore((s) => s.apiKeys);
+  const secondaryApiKeys = useStore((s) => s.secondaryApiKeys);
   const customEndpoints = useStore((s) => s.customEndpoints);
   const modelPickerOpen = useStore((s) => s.modelPickerOpen);
   const setModelPickerOpen = useStore((s) => s.setModelPickerOpen);
@@ -835,7 +850,7 @@ export function TopBar() {
   const models = modelsForProvider(activeProviderId, modelCache);
   const activeModel = models.find((mm) => mm.id === activeModelId);
   const resolved = resolveProvider(activeProviderId, useStore.getState());
-  const keyReady = hasKeyFor(activeProviderId, { apiKeys, customEndpoints });
+  const keyReady = hasKeyFor(activeProviderId, { apiKeys, secondaryApiKeys, customEndpoints });
   const family = detectFamily(activeModelId);
 
   return (

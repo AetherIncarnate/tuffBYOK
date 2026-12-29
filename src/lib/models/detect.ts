@@ -30,6 +30,14 @@ export type ModelFamily =
   | "dashscope"
   | "siliconflow"
   | "zhipu"
+  | "together"
+  | "fireworks"
+  | "deepinfra"
+  | "nebius"
+  | "chutes"
+  | "aimlapi"
+  | "novita"
+  | "replicate"
   | "generic";
 
 /** Detect the model *family* from a model id — works through routers too,
@@ -47,6 +55,14 @@ export function detectFamily(modelId: string): ModelFamily {
   if (/cloudflare|@cf\//.test(hay)) return "cloudflare";
   if (/dashscope/.test(hay)) return "dashscope";
   if (/siliconflow/.test(hay)) return "siliconflow";
+  if (/together/.test(hay)) return "together";
+  if (/fireworks/.test(hay)) return "fireworks";
+  if (/deepinfra/.test(hay)) return "deepinfra";
+  if (/nebius/.test(hay)) return "nebius";
+  if (/chutes/.test(hay)) return "chutes";
+  if (/aimlapi|ai-ml/.test(hay)) return "aimlapi";
+  if (/novita/.test(hay)) return "novita";
+  if (/replicate/.test(hay)) return "replicate";
   // Claude gets its own family so models show the Claude logo (claude.ai),
   // not the Anthropic company logo — including manual/router model IDs.
   if (/claude/.test(hay)) return "claude";
@@ -166,6 +182,7 @@ const IMAGE_MODEL_PATTERNS = [
   /gpt-image/, /dall-e/, /imagen/, /flux/, /ideogram/, /recraft/,
   /midjourney/, /stable-diffusion/, /sdxl/, /nano-banana/,
   /gemini-[\w.-]*image/, /image-(?:gen|generation|preview)/, /seedream/, /qwen-image/,
+  /hidream/, /z-image/, /kolors/, /lumina/, /leonardo/, /playground/,
 ];
 export function isImageModel(modelId: string): boolean {
   const id = modelId.toLowerCase();
@@ -174,5 +191,5 @@ export function isImageModel(modelId: string): boolean {
 
 /** Video-generation models (playback supported when a URL/data part returns). */
 export function isVideoModel(modelId: string): boolean {
-  return /sora|veo|kling|runway|pika|luma|video/.test(modelId.toLowerCase());
+  return /sora|veo|kling|runway|pika|luma|video|seedance|mochi|pixverse|vidu|hailuo/.test(modelId.toLowerCase());
 }

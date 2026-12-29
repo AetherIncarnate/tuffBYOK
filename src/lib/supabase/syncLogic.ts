@@ -69,12 +69,13 @@ export function parseSyncRecord(raw: string | null): SyncRecord | null {
  *  stripped. */
 export function stripKeysFromPayload(payload: BackupFile): BackupFile {
   const settings = (payload.settings ?? {}) as Record<string, unknown>;
-  const clone: Record<string, unknown> = { ...settings, apiKeys: {} };
+  const clone: Record<string, unknown> = { ...settings, apiKeys: {}, secondaryApiKeys: {} };
   if (Array.isArray(settings.customEndpoints)) {
     clone.customEndpoints = settings.customEndpoints.map((e) => {
       if (e && typeof e === "object") {
         const c = { ...(e as Record<string, unknown>) };
         c.apiKey = "";
+        c.secondaryApiKey = "";
         if ("headers" in c) c.headers = undefined;
         return c;
       }
@@ -92,10 +93,15 @@ export function remoteHasKeys(payload: BackupFile): boolean {
   if (apiKeys && typeof apiKeys === "object") {
     if (Object.values(apiKeys).some((v) => typeof v === "string" && v.trim())) return true;
   }
+  const secondaryApiKeys = settings.secondaryApiKeys as Record<string, unknown> | undefined;
+  if (secondaryApiKeys && typeof secondaryApiKeys === "object") {
+    if (Object.values(secondaryApiKeys).some((v) => typeof v === "string" && v.trim())) return true;
+  }
   if (Array.isArray(settings.customEndpoints)) {
     for (const e of settings.customEndpoints) {
-      const key = (e as { apiKey?: unknown } | null)?.apiKey;
-      if (typeof key === "string" && key.trim()) return true;
+      const ep = e as { apiKey?: unknown; secondaryApiKey?: unknown } | null;
+      if (typeof ep?.apiKey === "string" && ep.apiKey.trim()) return true;
+      if (typeof ep?.secondaryApiKey === "string" && ep.secondaryApiKey.trim()) return true;
     }
   }
   return false;

@@ -37,6 +37,7 @@ export function Composer() {
   const activeProviderId = useStore((s) => s.activeProviderId);
   const activeModelId = useStore((s) => s.activeModelId);
   const apiKeys = useStore((s) => s.apiKeys);
+  const secondaryApiKeys = useStore((s) => s.secondaryApiKeys);
   const customEndpoints = useStore((s) => s.customEndpoints);
   const setSettingsOpen = useStore((s) => s.setSettingsOpen);
   const refreshThreads = useStore((s) => s.refreshThreads);
@@ -96,7 +97,7 @@ export function Composer() {
   const fileRef = useRef<HTMLInputElement>(null);
 
   const isStreaming = !!streamingMessageId;
-  const keyReady = hasKeyFor(activeProviderId, { apiKeys, customEndpoints });
+  const keyReady = hasKeyFor(activeProviderId, { apiKeys, secondaryApiKeys, customEndpoints });
   const providerDef = getProviderDef(activeProviderId);
   const needsKey = providerDef?.requiresKey;
 
