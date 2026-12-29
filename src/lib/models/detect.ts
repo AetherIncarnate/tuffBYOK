@@ -22,6 +22,7 @@ export type ModelFamily =
   | "sambanova"
   | "github"
   | "arena"
+  | "aihubmix"
   | "zhipu"
   | "generic";
 
@@ -33,6 +34,7 @@ export function detectFamily(modelId: string): ModelFamily {
   // Strip router prefix segments like "anthropic/" "openrouter/" "meta-llama/"
   const bare = id.split("/").pop() ?? id;
   const hay = `${id} ${bare}`;
+  if (/aihubmix/.test(hay)) return "aihubmix";
   // Claude gets its own family so models show the Claude logo (claude.ai),
   // not the Anthropic company logo — including manual/router model IDs.
   if (/claude/.test(hay)) return "claude";

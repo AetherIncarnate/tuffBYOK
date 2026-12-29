@@ -4,6 +4,8 @@ import { useEffect, useRef, useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import {
   Brain,
+  CloudDownload,
+  CloudUpload,
   Database,
   Download,
   Eraser,
@@ -20,12 +22,25 @@ import {
   UserRound,
   X,
 } from "lucide-react";
-import { useStore } from "@/store/useStore";
+import { useStore, type CloudProvider } from "@/store/useStore";
 import { PROVIDERS, customProviderId } from "@/lib/providers/registry";
 import type { CustomEndpoint, Persona } from "@/lib/types";
 import { uid } from "@/lib/types";
 import { storage } from "@/lib/storage/indexedDb";
 import { serializeBackup, parseBackup, downloadBackup } from "@/lib/storage/backup";
+import {
+  backupToCloud,
+  buildSettingsSnapshot,
+  cloudConnected,
+  cloudDisconnect,
+  effectiveGoogleClientId,
+  effectiveMicrosoftClientId,
+  GOOGLE_CLIENT_ID_ENV,
+  MICROSOFT_CLIENT_ID_ENV,
+  restoreFromCloud,
+} from "@/lib/cloud/cloudBackup";
+import { googleConnect } from "@/lib/cloud/googleDrive";
+import { MS_CONNECTED_FLAG, MS_ERROR_FLAG, startOneDriveConnect } from "@/lib/cloud/oneDrive";
 import { BrandIcon } from "@/lib/icons/BrandIcon";
 import { detectFamily } from "@/lib/models/detect";
 import { cn } from "@/lib/utils/cn";
@@ -56,6 +71,7 @@ const PROVIDER_FAMILY: Record<string, ReturnType<typeof detectFamily>> = {
   sambanova: "sambanova",
   github: "github",
   arena: "arena",
+  aihubmix: "aihubmix",
 };
 
 function Toggle({
@@ -598,6 +614,308 @@ function PersonasTab() {
 }
 
 // ─── Data & Backup tab ───────────────────────────────────────────────────────
+// ─── Cloud backup (experimental) ───────────────────────────────────────────
+function CloudBackupCard() {
+  const cloudProvider = useStore((s) => s.cloudProvider);
+  const setCloudSettings = useStore((s) => s.setCloudSettings);
+  const googleClientId = useStore((s) => s.googleDriveClientId);
+  const microsoftClientId = useStore((s) => s.microsoftClientId);
+  const cloudLastBackupAt = useStore((s) => s.cloudLastBackupAt);
+  const [passphrase, setPassphrase] = useState("");
+  const [busy, setBusy] = useState<string | null>(null);
+  const [connected, setConnected] = useState(false);
+  const [confirmRestore, setConfirmRestore] = useState(false);
+  const [notice, setNotice] = useState<string | null>(null);
+  const origin = typeof window !== "undefined" ? window.location.origin : "";
+
+  const provider: CloudProvider = cloudProvider ?? "google";
+  const clientIdValue = provider === "google" ? googleClientId : microsoftClientId;
+  const envClientId = provider === "google" ? GOOGLE_CLIENT_ID_ENV : MICROSOFT_CLIENT_ID_ENV;
+
+  useEffect(() => {
+    setConnected(cloudConnected());
+  }, [cloudProvider]);
+
+  useEffect(() => {
+    let msg: string | null = null;
+    try {
+      if (sessionStorage.getItem(MS_CONNECTED_FLAG)) {
+        sessionStorage.removeItem(MS_CONNECTED_FLAG);
+        msg = "Connected to OneDrive.";
+        setConnected(true);
+      }
+      const err = sessionStorage.getItem(MS_ERROR_FLAG);
+      if (err) {
+        sessionStorage.removeItem(MS_ERROR_FLAG);
+        msg = err;
+      }
+    } catch {
+      /* ignore */
+    }
+    if (msg) setNotice(msg);
+  }, []);
+
+  const doConnect = async () => {
+    setCloudSettings({ cloudProvider: provider });
+    setBusy("connect");
+    setNotice(null);
+    try {
+      if (provider === "google") {
+        await googleConnect(effectiveGoogleClientId());
+        setConnected(true);
+        setNotice("Connected to Google Drive.");
+      } else {
+        // Redirects the whole page to Microsoft sign-in; on return the boot
+        // handler in page.tsx completes the exchange and reopens this tab.
+        await startOneDriveConnect(effectiveMicrosoftClientId());
+        return;
+      }
+    } catch (e) {
+      setConnected(cloudConnected());
+      setNotice(e instanceof Error ? e.message : "Connect failed.");
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const doDisconnect = async () => {
+    setBusy("disconnect");
+    setNotice(null);
+    try {
+      await cloudDisconnect();
+      setConnected(false);
+      setNotice("Disconnected — local cloud tokens cleared. Any existing cloud backup file was not deleted.");
+    } catch (e) {
+      setNotice(e instanceof Error ? e.message : "Disconnect failed.");
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const doBackup = async () => {
+    setCloudSettings({ cloudProvider: provider });
+    setBusy("backup");
+    setNotice(null);
+    try {
+      const r = await backupToCloud(passphrase || undefined);
+      setConnected(cloudConnected());
+      setNotice(
+        `Cloud backup complete on ${r.provider === "google" ? "Google Drive" : "OneDrive"}${r.encrypted ? " (encrypted)" : " (unencrypted — add a passphrase to protect it)"}.`,
+      );
+    } catch (e) {
+      setNotice(e instanceof Error ? e.message : "Cloud backup failed.");
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const doRestore = async () => {
+    if (!confirmRestore) {
+      setConfirmRestore(true);
+      setTimeout(() => setConfirmRestore(false), 4000);
+      return;
+    }
+    setCloudSettings({ cloudProvider: provider });
+    setBusy("restore");
+    setNotice(null);
+    try {
+      const r = await restoreFromCloud(passphrase || undefined);
+      setConfirmRestore(false);
+      setNotice(
+        `Restored ${r.threads} chats and ${r.messages} messages from the cloud${r.encrypted ? " (decrypted)" : ""}. Local data was replaced.`,
+      );
+    } catch (e) {
+      setNotice(e instanceof Error ? e.message : "Cloud restore failed.");
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  return (
+    <div className="glass-inset rounded-[14px] p-4">
+      <div className="flex items-center gap-2">
+        <p className="text-sm font-semibold text-zinc-100">Cloud backup</p>
+        <span className="rounded-full border border-amber-300/30 bg-amber-300/10 px-2 py-0.5 text-[10px] font-medium uppercase tracking-wide text-amber-200">
+          Experimental
+        </span>
+      </div>
+      <p className="mt-1 text-xs leading-5 text-zinc-500">
+        Back up chats and settings to the hidden app folder of your Google Drive or OneDrive,
+        straight from this browser — no TuffBYOK server is involved. Restoring replaces the
+        local chats and settings on this device.
+      </p>
+
+      <div className="mt-3 flex flex-wrap gap-2">
+        {(["google", "onedrive"] as const).map((p) => (
+          <button
+            key={p}
+            onClick={() => setCloudSettings({ cloudProvider: p })}
+            className={cn(
+              "rounded-[10px] px-3.5 py-2 text-xs font-medium transition",
+              provider === p
+                ? "bg-violet-500 text-white hover:bg-violet-400"
+                : "border border-white/12 bg-white/[0.05] text-zinc-200 hover:bg-white/[0.1]",
+            )}
+          >
+            {p === "google" ? "Google Drive" : "OneDrive"}
+          </button>
+        ))}
+        {connected ? (
+          <button
+            onClick={() => void doDisconnect()}
+            disabled={busy !== null}
+            className="inline-flex items-center gap-1.5 rounded-[10px] border border-white/12 bg-white/[0.05] px-3.5 py-2 text-xs text-zinc-200 transition hover:bg-white/[0.1] disabled:opacity-40"
+          >
+            Disconnect
+          </button>
+        ) : (
+          <button
+            onClick={() => void doConnect()}
+            disabled={busy !== null}
+            className="inline-flex items-center gap-1.5 rounded-[10px] border border-white/12 bg-white/[0.05] px-3.5 py-2 text-xs text-zinc-200 transition hover:bg-white/[0.1] disabled:opacity-40"
+          >
+            {busy === "connect" ? <Loader2 size={14} className="animate-spin" /> : null}
+            Connect {provider === "google" ? "Google Drive" : "OneDrive"}
+          </button>
+        )}
+      </div>
+
+      <p className="mt-2 text-xs text-zinc-400">
+        {connected ? <span className="text-emerald-300">Connected</span> : "Not connected"}
+        {cloudLastBackupAt
+          ? ` · last backup ${new Date(cloudLastBackupAt).toLocaleString()}`
+          : ""}
+      </p>
+
+      <label className="mt-3 block text-[11px] font-medium uppercase tracking-wide text-zinc-500">
+        {provider === "google" ? "Google OAuth client ID" : "Microsoft app (client) ID"}
+      </label>
+      <div className="mt-1.5">
+        <KeyInput
+          value={clientIdValue}
+          onChange={(v) =>
+            setCloudSettings(
+              provider === "google" ? { googleDriveClientId: v } : { microsoftClientId: v },
+            )
+          }
+          placeholder={
+            envClientId
+              ? "Deployment default configured — paste to override"
+              : "Paste your OAuth client ID"
+          }
+        />
+      </div>
+      {envClientId && !clientIdValue ? (
+        <p className="mt-1 text-[11px] text-zinc-500">
+          A deployment-provided client ID is configured; leave this empty to use it.
+        </p>
+      ) : null}
+
+      <label className="mt-3 block text-[11px] font-medium uppercase tracking-wide text-zinc-500">
+        Backup passphrase
+      </label>
+      <div className="mt-1.5">
+        <KeyInput
+          value={passphrase}
+          onChange={setPassphrase}
+          placeholder="Optional — recommended; encrypts the backup"
+        />
+      </div>
+      <p className="mt-1 text-[11px] leading-5 text-zinc-500">
+        A cloud backup contains chats and API keys. With a passphrase it is AES-256 encrypted
+        before upload, and the same passphrase is needed to restore. Passphrases are never
+        stored — lose it, and the cloud copy is unrecoverable.
+      </p>
+
+      {notice && <p className="mt-2 text-xs text-zinc-200">{notice}</p>}
+
+      <div className="mt-3 flex flex-wrap gap-2">
+        <button
+          onClick={() => void doBackup()}
+          disabled={busy !== null}
+          className="inline-flex items-center gap-1.5 rounded-[10px] bg-violet-500 px-3.5 py-2 text-xs font-medium text-white transition hover:bg-violet-400 disabled:opacity-40"
+        >
+          {busy === "backup" ? (
+            <Loader2 size={14} className="animate-spin" />
+          ) : (
+            <CloudUpload size={14} />
+          )}
+          Backup now
+        </button>
+        <button
+          onClick={() => void doRestore()}
+          disabled={busy !== null}
+          className={cn(
+            "inline-flex items-center gap-1.5 rounded-[10px] px-3.5 py-2 text-xs font-medium transition disabled:opacity-40",
+            confirmRestore
+              ? "bg-red-500 text-white hover:bg-red-400"
+              : "border border-white/12 bg-white/[0.05] text-zinc-200 hover:bg-white/[0.1]",
+          )}
+        >
+          {busy === "restore" ? (
+            <Loader2 size={14} className="animate-spin" />
+          ) : (
+            <CloudDownload size={14} />
+          )}
+          {confirmRestore ? "Click again to replace local data" : "Restore from cloud"}
+        </button>
+      </div>
+
+      <details className="mt-3 text-xs leading-6 text-zinc-400">
+        <summary className="cursor-pointer text-zinc-300">
+          Setup steps (bring your own OAuth client)
+        </summary>
+        {provider === "google" ? (
+          <ol className="mt-2 list-decimal space-y-1 pl-5">
+            <li>
+              Open <span className="text-zinc-200">console.cloud.google.com</span>, create or
+              select a project, and enable the{" "}
+              <span className="text-zinc-200">Google Drive API</span> (APIs &amp; Services →
+              Library).
+            </li>
+            <li>
+              APIs &amp; Services → Credentials → Create credentials → OAuth client ID ·
+              application type <span className="text-zinc-200">Web application</span>.
+            </li>
+            <li>
+              Under <span className="text-zinc-200">Authorized JavaScript origins</span> add{" "}
+              <span className="font-mono text-zinc-200">{origin}</span>.
+            </li>
+            <li>
+              Copy the client ID and paste it above. No client secret is needed — backups go
+              to Drive&apos;s hidden app folder, readable only by this app.
+            </li>
+          </ol>
+        ) : (
+          <ol className="mt-2 list-decimal space-y-1 pl-5">
+            <li>
+              Open <span className="text-zinc-200">portal.azure.com</span> → App registrations →
+              New registration.
+            </li>
+            <li>
+              Supported account types:{" "}
+              <span className="text-zinc-200">
+                Personal Microsoft accounts and work or school accounts
+              </span>{" "}
+              (this is what enables personal OneDrive).
+            </li>
+            <li>
+              Authentication → Add a platform →{" "}
+              <span className="text-zinc-200">Single-page application</span> → Redirect URI:{" "}
+              <span className="font-mono text-zinc-200">{origin}/</span>
+            </li>
+            <li>
+              No secret or certificate is needed (public PKCE client). Copy the{" "}
+              <span className="text-zinc-200">Application (client) ID</span> from the Overview
+              page and paste it above. Tokens are then kept on this device, like your API keys.
+            </li>
+          </ol>
+        )}
+      </details>
+    </div>
+  );
+}
+
 function DataTab() {
   const wipeAll = useStore((s) => s.wipeAll);
   const deleteEmptyThreads = useStore((s) => s.deleteEmptyThreads);
@@ -609,25 +927,7 @@ function DataTab() {
 
   const doExport = async () => {
     const { threads, messages } = await storage.exportAll();
-    const state = useStore.getState();
-    const settings = {
-      apiKeys: state.apiKeys,
-      customEndpoints: state.customEndpoints,
-      proxyByProvider: state.proxyByProvider,
-      activeProviderId: state.activeProviderId,
-      activeModelId: state.activeModelId,
-      modelCache: state.modelCache,
-      recentModels: state.recentModels,
-      personas: state.personas,
-      activePersonaId: state.activePersonaId,
-      theme: state.theme,
-      temperature: state.temperature,
-      thinkingEnabled: state.thinkingEnabled,
-      collapseThinkingWhenDone: state.collapseThinkingWhenDone,
-      audioReplies: state.audioReplies,
-      audioVoice: state.audioVoice,
-    };
-    downloadBackup(serializeBackup(settings, threads, messages));
+    downloadBackup(serializeBackup(buildSettingsSnapshot(), threads, messages));
     setNotice(`Exported ${threads.length} chats and ${messages.length} messages. Treat the file as secret — it contains your API keys.`);
   };
 
@@ -696,6 +996,8 @@ function DataTab() {
           />
         </div>
       </div>
+
+      <CloudBackupCard />
 
       <div className="rounded-[14px] border border-red-400/20 bg-red-400/[0.05] p-4">
         <p className="text-sm font-semibold text-red-200">Danger zone</p>

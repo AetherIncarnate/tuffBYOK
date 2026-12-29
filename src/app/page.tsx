@@ -11,6 +11,7 @@ import { SettingsModal } from "@/components/SettingsModal";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
 import { BrandIcon } from "@/lib/icons/BrandIcon";
 import { detectFamily } from "@/lib/models/detect";
+import { handleOneDriveReturn } from "@/lib/cloud/oneDrive";
 
 const SUGGESTIONS = [
   {
@@ -112,6 +113,13 @@ export default function Home() {
   const sidebarOpen = useStore((s) => s.sidebarOpen);
 
   useEffect(() => {
+    // Complete a pending OneDrive OAuth redirect (PKCE) if we just returned
+    // from Microsoft sign-in, then surface the result in Settings → Data.
+    void handleOneDriveReturn()
+      .then((handled) => {
+        if (handled) useStore.getState().setSettingsOpen(true, "data");
+      })
+      .catch(() => undefined);
     void boot();
     if (window.innerWidth < 768) setSidebarOpen(false);
     // eslint-disable-next-line react-hooks/exhaustive-deps

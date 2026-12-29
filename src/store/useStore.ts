@@ -27,6 +27,8 @@ import { detectFamily, isFreeModel } from "@/lib/models/detect";
 import { parseBackup } from "@/lib/storage/backup";
 
 // ─── Persisted settings (localStorage via zustand/persist) ───────────────────
+export type CloudProvider = "google" | "onedrive";
+
 export interface Settings {
   apiKeys: Record<string, string>;
   customEndpoints: CustomEndpoint[];
@@ -43,6 +45,12 @@ export interface Settings {
   collapseThinkingWhenDone: boolean;
   audioReplies: boolean;
   audioVoice: string;
+  /** Experimental cloud backup target; OAuth tokens are kept OUT of these
+   *  persisted settings (module-level storage in src/lib/cloud). */
+  cloudProvider: CloudProvider | null;
+  googleDriveClientId: string;
+  microsoftClientId: string;
+  cloudLastBackupAt: string | null;
 }
 
 export const DEFAULT_PERSONAS: Persona[] = [
@@ -83,6 +91,10 @@ const initialSettings: Settings = {
   collapseThinkingWhenDone: true,
   audioReplies: false,
   audioVoice: "alloy",
+  cloudProvider: null,
+  googleDriveClientId: "",
+  microsoftClientId: "",
+  cloudLastBackupAt: null,
 };
 
 
@@ -171,6 +183,11 @@ function sanitizePersistedSettings(raw: unknown): Settings {
     collapseThinkingWhenDone: r.collapseThinkingWhenDone !== false,
     audioReplies: !!r.audioReplies,
     audioVoice: typeof r.audioVoice === "string" ? r.audioVoice : "alloy",
+    cloudProvider:
+      r.cloudProvider === "google" || r.cloudProvider === "onedrive" ? r.cloudProvider : null,
+    googleDriveClientId: typeof r.googleDriveClientId === "string" ? r.googleDriveClientId : "",
+    microsoftClientId: typeof r.microsoftClientId === "string" ? r.microsoftClientId : "",
+    cloudLastBackupAt: typeof r.cloudLastBackupAt === "string" ? r.cloudLastBackupAt : null,
   };
 }
 
@@ -224,6 +241,9 @@ interface Actions {
   setCollapseThinking(v: boolean): void;
   setAudioReplies(v: boolean): void;
   setAudioVoice(v: string): void;
+  setCloudSettings(
+    patch: Partial<Pick<Settings, "cloudProvider" | "googleDriveClientId" | "microsoftClientId" | "cloudLastBackupAt">>,
+  ): void;
   setActivePersona(id: string): void;
   upsertPersona(p: Persona): void;
   deletePersona(id: string): void;
@@ -599,6 +619,9 @@ export const useStore = create<Store>()(
       setTheme(t) {
         set({ theme: t });
       },
+      setCloudSettings(patch) {
+        set(patch);
+      },
       setTemperature(n) {
         set({ temperature: n });
       },
@@ -668,6 +691,20 @@ export const useStore = create<Store>()(
           collapseThinkingWhenDone: r.collapseThinkingWhenDone ?? true,
           audioReplies: r.audioReplies ?? false,
           audioVoice: r.audioVoice ?? "alloy",
+          cloudProvider:
+            r.cloudProvider === "google" || r.cloudProvider === "onedrive"
+              ? r.cloudProvider
+              : get().cloudProvider,
+          googleDriveClientId:
+            typeof r.googleDriveClientId === "string"
+              ? r.googleDriveClientId
+              : get().googleDriveClientId,
+          microsoftClientId:
+            typeof r.microsoftClientId === "string"
+              ? r.microsoftClientId
+              : get().microsoftClientId,
+          cloudLastBackupAt:
+            typeof r.cloudLastBackupAt === "string" ? r.cloudLastBackupAt : get().cloudLastBackupAt,
         });
       },
 
@@ -686,7 +723,7 @@ export const useStore = create<Store>()(
     }),
     {
       name: "tuffbyok-settings",
-      version: 1,
+      version: 2,
       migrate: (persisted) => sanitizePersistedSettings(persisted),
       partialize: (state): Settings => ({
         apiKeys: state.apiKeys,
@@ -704,6 +741,10 @@ export const useStore = create<Store>()(
         collapseThinkingWhenDone: state.collapseThinkingWhenDone,
         audioReplies: state.audioReplies,
         audioVoice: state.audioVoice,
+        cloudProvider: state.cloudProvider,
+        googleDriveClientId: state.googleDriveClientId,
+        microsoftClientId: state.microsoftClientId,
+        cloudLastBackupAt: state.cloudLastBackupAt,
       }),
     },
   ),
