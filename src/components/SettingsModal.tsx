@@ -57,6 +57,14 @@ import {
   setCustomAvatar,
   updateDisplayName,
 } from "@/lib/supabase/profile";
+import {
+  getSyncStatus,
+  loadSyncPrefs,
+  saveSyncPrefs,
+  subscribeSyncStatus,
+  syncNow,
+  type SyncPrefs,
+} from "@/lib/supabase/sync";
 import { useProfile } from "@/lib/supabase/useProfile";
 import { SignInModal } from "@/components/SignInModal";
 import { MS_CONNECTED_FLAG, MS_ERROR_FLAG, startOneDriveConnect } from "@/lib/cloud/oneDrive";
@@ -641,6 +649,44 @@ function PersonasTab() {
 
 // ─── Account tab (Supabase sign-in) ──────────────────────────────────────────
 
+function SyncToggle({
+  label,
+  description,
+  checked,
+  onChange,
+}: {
+  label: string;
+  description: string;
+  checked: boolean;
+  onChange: (v: boolean) => void;
+}) {
+  return (
+    <button
+      onClick={() => onChange(!checked)}
+      className="flex w-full items-center justify-between gap-3 rounded-[10px] px-1 py-2 text-left"
+      aria-pressed={checked}
+    >
+      <span className="min-w-0">
+        <span className="block text-[13px] text-zinc-200">{label}</span>
+        <span className="block text-[12px] leading-snug text-zinc-500">{description}</span>
+      </span>
+      <span
+        className={cn(
+          "relative h-6 w-11 shrink-0 rounded-full transition",
+          checked ? "bg-violet-500" : "bg-white/[0.12]",
+        )}
+      >
+        <span
+          className={cn(
+            "absolute top-0.5 h-5 w-5 rounded-full bg-white transition-all",
+            checked ? "left-[22px]" : "left-0.5",
+          )}
+        />
+      </span>
+    </button>
+  );
+}
+
 function providerLabel(p: string): string {
   if (p === "github") return "GitHub";
   if (p === "google") return "Google";
@@ -665,6 +711,11 @@ function AccountTab() {
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [deleteText, setDeleteText] = useState("");
   const [deleting, setDeleting] = useState(false);
+
+  const [prefs, setPrefs] = useState<SyncPrefs>(() => loadSyncPrefs());
+  const [syncStatus, setSyncStatus] = useState(() => getSyncStatus());
+  const [syncingNow, setSyncingNow] = useState(false);
+  useEffect(() => subscribeSyncStatus(setSyncStatus), []);
 
   const flash = (msg: string) => {
     setNotice(msg);
@@ -731,6 +782,17 @@ function AccountTab() {
     } catch {
       fail("Copy failed — select the ID and copy it manually.");
     }
+  }
+
+  function updatePref(patch: Partial<SyncPrefs>) {
+    setPrefs(saveSyncPrefs(patch));
+  }
+
+  async function manualSync() {
+    if (!user || syncingNow) return;
+    setSyncingNow(true);
+    await syncNow(user.id);
+    setSyncingNow(false);
   }
 
   async function doDelete() {
@@ -835,6 +897,7 @@ function AccountTab() {
           (v): v is string => Boolean(v),
         );
   const initial = (displayName.trim()[0] ?? "?").toUpperCase();
+  const mySync = syncStatus.userId === user.id ? syncStatus : null;
 
   const italicBtn =
     "inline-flex items-center gap-1.5 rounded-[8px] px-2 py-1 text-[12px] text-zinc-400 transition hover:bg-white/[0.07] hover:text-zinc-100 disabled:opacity-50";
@@ -989,6 +1052,64 @@ function AccountTab() {
             </dd>
           </div>
         </dl>
+      </div>
+
+      {/* Cross-device sync */}
+      <div className="glass-strong rounded-[14px] p-4">
+        <h4 className="flex items-center gap-2 text-sm font-semibold text-zinc-50">
+          <CloudUpload size={15} className="text-zinc-400" />
+          Sync across devices
+        </h4>
+        <p className="mt-1 text-[13px] leading-snug text-zinc-400">
+          Your chats and settings are stored in your Supabase project under your account,
+          readable only by you. Sign in on another device and they download automatically —
+          the most recent copy wins. Display name and picture already live on your account.
+        </p>
+        <div className="mt-2 divide-y divide-white/[0.05]">
+          <SyncToggle
+            label="Auto-sync"
+            description="Push changes shortly after they happen and check for newer data from your other devices."
+            checked={prefs.autoSync}
+            onChange={(v) => updatePref({ autoSync: v })}
+          />
+          <SyncToggle
+            label="Include API keys"
+            description="Also sync your provider API keys. They stay in your project under your account only."
+            checked={prefs.includeApiKeys}
+            onChange={(v) => updatePref({ includeApiKeys: v })}
+          />
+        </div>
+        <div className="mt-2 flex flex-wrap items-center gap-3">
+          <button
+            onClick={() => void manualSync()}
+            disabled={syncingNow || mySync?.state === "syncing"}
+            className="inline-flex items-center gap-2 rounded-[10px] border border-white/[0.08] bg-white/[0.03] px-3 py-2 text-[13px] text-zinc-200 transition hover:border-white/[0.14] hover:text-zinc-50 disabled:opacity-50"
+          >
+            {syncingNow || mySync?.state === "syncing" ? (
+              <Loader2 size={14} className="animate-spin" />
+            ) : (
+              <CloudUpload size={14} className="text-zinc-500" />
+            )}
+            Sync now
+          </button>
+          <span className="text-[12px] text-zinc-500">
+            {mySync?.state === "syncing"
+              ? "Syncing…"
+              : mySync?.lastSyncedAt
+                ? `Last synced ${new Date(mySync.lastSyncedAt).toLocaleString(undefined, {
+                    month: "short",
+                    day: "numeric",
+                    hour: "numeric",
+                    minute: "2-digit",
+                  })}`
+                : "Not synced yet"}
+          </span>
+        </div>
+        {mySync?.state === "error" && mySync.error && (
+          <p className="mt-3 rounded-[10px] border border-red-300/20 bg-red-400/10 px-3 py-2 text-[13px] leading-snug text-red-200">
+            {mySync.error}
+          </p>
+        )}
       </div>
 
       {/* Session */}

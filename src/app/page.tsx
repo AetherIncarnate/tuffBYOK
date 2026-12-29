@@ -12,6 +12,7 @@ import { ErrorBoundary } from "@/components/ErrorBoundary";
 import { BrandIcon } from "@/lib/icons/BrandIcon";
 import { detectFamily } from "@/lib/models/detect";
 import { handleOneDriveReturn } from "@/lib/cloud/oneDrive";
+import { useSupabaseSync } from "@/lib/supabase/useSupabaseSync";
 
 const SUGGESTIONS = [
   {
@@ -111,6 +112,8 @@ export default function Home() {
   const newThread = useStore((s) => s.newThread);
   const setSidebarOpen = useStore((s) => s.setSidebarOpen);
   const sidebarOpen = useStore((s) => s.sidebarOpen);
+
+  useSupabaseSync();
 
   useEffect(() => {
     // Complete a pending OneDrive OAuth redirect (PKCE) if we just returned
