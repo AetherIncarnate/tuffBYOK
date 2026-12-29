@@ -27,7 +27,14 @@ import {
  * user's own OAuth client ID.
  */
 
-export const GOOGLE_CLIENT_ID_ENV = process.env.NEXT_PUBLIC_GOOGLE_DRIVE_CLIENT_ID ?? "";
+// OAuth client IDs are public identifiers (not secrets) — the authorized
+// origins registered in the Google/Microsoft console are what protect them.
+// The env var wins; the fallback is this deployment's own client, so cloud
+// backup works out of the box on tuffbyok.vercel.app. Settings always
+// overrides both.
+export const GOOGLE_CLIENT_ID_ENV =
+  process.env.NEXT_PUBLIC_GOOGLE_DRIVE_CLIENT_ID ||
+  "142743166083-2300r3a8a1ug7vff4aqrl8e89f96o3ga.apps.googleusercontent.com";
 export const MICROSOFT_CLIENT_ID_ENV = process.env.NEXT_PUBLIC_MICROSOFT_CLIENT_ID ?? "";
 
 export function effectiveGoogleClientId(): string {
