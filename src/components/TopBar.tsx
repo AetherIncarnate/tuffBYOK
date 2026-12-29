@@ -21,8 +21,9 @@ import { useStore } from "@/store/useStore";
 import { allProviderIds, getProviderDef, modelsForProvider, providerDisplayName, resolveProvider } from "@/lib/providers/registry";
 import type { ModelInfo } from "@/lib/types";
 import { BrandIcon } from "@/lib/icons/BrandIcon";
-import { detectFamily, formatContext, isFreeModel, isFastModel } from "@/lib/models/detect";
+import { detectFamily, formatContext, isFreeModel, isFastModel, parseParamBillions } from "@/lib/models/detect";
 import { cn } from "@/lib/utils/cn";
+import { remoteContextFor, resolvePricing } from "@/lib/pricing";
 
 export function hasKeyFor(providerId: string, state: {
   apiKeys: Record<string, string>;
@@ -77,7 +78,56 @@ interface PickerEntry {
   key: string;
 }
 
-function ModelPicker() {
+function entryContext(e: PickerEntry): number | undefined {
+  return e.model.contextLength ?? remoteContextFor(e.model.id, e.providerId);
+}
+
+function entryPrice(e: PickerEntry): number | undefined {
+  return resolvePricing({ modelId: e.model.id, providerId: e.providerId, model: e.model })
+    ?.inputPer1M;
+}
+
+function entrySize(e: PickerEntry): number | undefined {
+  return parseParamBillions(e.model.id, e.model.name);
+}
+
+function FilterSelect({
+  label,
+  value,
+  onChange,
+  options,
+}: {
+  label: string;
+  value: string;
+  onChange: (v: string) => void;
+  options: Array<[string, string]>;
+}) {
+  const active = value !== "any" && value !== "default";
+  return (
+    <label className="inline-flex items-center gap-1.5">
+      <span className="text-[11px] text-zinc-500">{label}</span>
+      <select
+        aria-label={label}
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        className={cn(
+          "rounded-[8px] border px-2 py-1.5 text-xs outline-none [color-scheme:dark]",
+          active
+            ? "border-violet-400/30 bg-violet-500/[0.12] text-zinc-100"
+            : "border-white/[0.08] bg-white/[0.03] text-zinc-300",
+        )}
+      >
+        {options.map(([v, l]) => (
+          <option key={v} value={v}>
+            {l}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
+}
+
+function ModelPicker({ anchorRef }: { anchorRef: { current: HTMLDivElement | null } }) {
   const open = useStore((s) => s.modelPickerOpen);
   const setOpen = useStore((s) => s.setModelPickerOpen);
   const setSettingsOpen = useStore((s) => s.setSettingsOpen);
@@ -93,13 +143,43 @@ function ModelPicker() {
 
   const [scope, setScope] = useState<string>(activeProviderId);
   const [query, setQuery] = useState("");
-  const [freeOnly, setFreeOnly] = useState(false);
+  const [priceFilter, setPriceFilter] = useState<string>("any"); // any | free | 1 | 3 | 10 (input $/1M)
+  const [ctxFilter, setCtxFilter] = useState<string>("any"); // any | min context tokens
+  const [sizeFilter, setSizeFilter] = useState<string>("any"); // any | s | m | l | xl
+  const [sortMode, setSortMode] = useState<string>("default");
+  const freeOnly = priceFilter === "free";
+  const filtersActive =
+    priceFilter !== "any" || ctxFilter !== "any" || sizeFilter !== "any" || sortMode !== "default";
   const [manualId, setManualId] = useState("");
   const [syncing, setSyncing] = useState(false);
   const [syncError, setSyncError] = useState<string | null>(null);
   const [highlight, setHighlight] = useState(0);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const listRef = useRef<HTMLDivElement>(null);
+  const [pos, setPos] = useState<{ left: number; top: number; width: number; maxHeight: number } | null>(
+    null,
+  );
+
+  // Position the panel fixed under the trigger button, clamped to the
+  // viewport so it never overflows the right edge or runs past the
+  // bottom (the old absolute panel squished/clipped on narrow screens
+  // and whenever the button was not near the left edge).
+  useEffect(() => {
+    if (!open) return;
+    const measure = () => {
+      const r = anchorRef.current?.getBoundingClientRect();
+      const vw = window.innerWidth;
+      const vh = window.innerHeight;
+      const width = Math.min(560, vw - 16);
+      const top = r ? r.bottom + 8 : 64;
+      const left = r ? Math.min(Math.max(8, r.left), Math.max(8, vw - width - 8)) : 8;
+      const maxHeight = Math.max(260, Math.min(640, vh - top - 12));
+      setPos({ left, top, width, maxHeight });
+    };
+    measure();
+    window.addEventListener("resize", measure);
+    return () => window.removeEventListener("resize", measure);
+  }, [open, anchorRef]);
 
   // Reset scope/highlight each time the picker opens
   useEffect(() => {
@@ -147,8 +227,27 @@ function ModelPicker() {
 
   const mainEntries = useMemo(() => {
     const q = query.trim().toLowerCase();
-    return scopedEntries.filter((e) => {
+    const minCtx = ctxFilter === "any" ? undefined : Number(ctxFilter);
+    const maxPrice =
+      priceFilter === "any" || priceFilter === "free" ? undefined : Number(priceFilter);
+    const filtered = scopedEntries.filter((e) => {
       if (freeOnly && !isFreeModel(e.model)) return false;
+      if (maxPrice !== undefined) {
+        const p = entryPrice(e);
+        if (p === undefined || p > maxPrice) return false;
+      }
+      if (minCtx !== undefined) {
+        const c = entryContext(e);
+        if (c === undefined || c < minCtx) return false;
+      }
+      if (sizeFilter !== "any") {
+        const s = entrySize(e);
+        if (s === undefined) return false;
+        if (sizeFilter === "s" && s > 10) return false;
+        if (sizeFilter === "m" && (s <= 10 || s > 35)) return false;
+        if (sizeFilter === "l" && (s <= 35 || s > 100)) return false;
+        if (sizeFilter === "xl" && s <= 100) return false;
+      }
       if (!q) return true;
       const providerName = providerDisplayName(e.providerId, useStore.getState()).toLowerCase();
       return (
@@ -157,10 +256,25 @@ function ModelPicker() {
         providerName.includes(q)
       );
     });
-  }, [scopedEntries, query, freeOnly]);
+    if (sortMode === "default") return filtered;
+    if (sortMode === "name") {
+      return [...filtered].sort((a, b) => a.model.id.localeCompare(b.model.id));
+    }
+    const dir = sortMode.endsWith("-desc") ? -1 : 1;
+    const val = (e: PickerEntry): number | undefined =>
+      sortMode.startsWith("price") ? entryPrice(e) : entryContext(e);
+    return [...filtered].sort((a, b) => {
+      const va = val(a);
+      const vb = val(b);
+      if (va === undefined && vb === undefined) return 0;
+      if (va === undefined) return 1; // unknowns always last
+      if (vb === undefined) return -1;
+      return (va - vb) * dir;
+    });
+  }, [scopedEntries, query, freeOnly, priceFilter, ctxFilter, sizeFilter, sortMode]);
 
   const recentEntries = useMemo<PickerEntry[]>(() => {
-    if (query.trim() || freeOnly) return [];
+    if (query.trim() || filtersActive) return [];
     const seen = new Set<string>();
     const out: PickerEntry[] = [];
     for (const r of recentModels) {
@@ -173,13 +287,13 @@ function ModelPicker() {
     }
     return out;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [recentModels, query, freeOnly, isAll, scope, modelCache]);
+  }, [recentModels, query, filtersActive, isAll, scope, modelCache]);
 
   const flat = useMemo(() => [...recentEntries, ...mainEntries], [recentEntries, mainEntries]);
 
   useEffect(() => {
     setHighlight(0);
-  }, [query, scope, freeOnly]);
+  }, [query, scope, priceFilter, ctxFilter, sizeFilter, sortMode]);
 
   useEffect(() => {
     listRef.current
@@ -279,7 +393,12 @@ function ModelPicker() {
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -4 }}
             transition={{ duration: 0.14 }}
-            className="glass-strong absolute left-0 top-[calc(100%+8px)] z-50 flex max-h-[min(72vh,580px)] w-[min(92vw,440px)] flex-col overflow-hidden rounded-[14px]"
+            className="glass-strong fixed left-2 right-2 top-16 z-50 flex max-h-[min(72dvh,640px)] flex-col overflow-hidden rounded-[14px]"
+            style={
+              pos
+                ? { left: pos.left, top: pos.top, width: pos.width, maxHeight: pos.maxHeight, right: "auto" }
+                : undefined
+            }
           >
             {/* Scope selector */}
             <div className="border-b border-white/[0.06] p-3">
@@ -361,7 +480,7 @@ function ModelPicker() {
                 />
               </div>
               <button
-                onClick={() => setFreeOnly((v) => !v)}
+                onClick={() => setPriceFilter((v) => (v === "free" ? "any" : "free"))}
                 aria-pressed={freeOnly}
                 className={cn(
                   "inline-flex shrink-0 items-center gap-1.5 rounded-[8px] border px-2.5 py-2 text-xs transition",
@@ -383,6 +502,72 @@ function ModelPicker() {
                 {isAll ? "Sync all" : "Sync"}
               </button>
             </div>
+            {/* Context / size / price filters + sort */}
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5 border-b border-white/[0.06] px-3 py-2">
+              <FilterSelect
+                label="Context"
+                value={ctxFilter}
+                onChange={setCtxFilter}
+                options={[
+                  ["any", "Any context"],
+                  ["8192", "≥ 8K"],
+                  ["32768", "≥ 32K"],
+                  ["131072", "≥ 128K"],
+                  ["262144", "≥ 256K"],
+                  ["1000000", "1M+"],
+                ]}
+              />
+              <FilterSelect
+                label="Size"
+                value={sizeFilter}
+                onChange={setSizeFilter}
+                options={[
+                  ["any", "Any size"],
+                  ["s", "≤ 10B"],
+                  ["m", "10–35B"],
+                  ["l", "35–100B"],
+                  ["xl", "100B+"],
+                ]}
+              />
+              <FilterSelect
+                label="Price"
+                value={priceFilter}
+                onChange={setPriceFilter}
+                options={[
+                  ["any", "Any price"],
+                  ["free", "Free only"],
+                  ["1", "≤ $1/1M in"],
+                  ["3", "≤ $3/1M in"],
+                  ["10", "≤ $10/1M in"],
+                ]}
+              />
+              <FilterSelect
+                label="Sort"
+                value={sortMode}
+                onChange={setSortMode}
+                options={[
+                  ["default", "Recommended"],
+                  ["price-asc", "Price ↑ cheapest"],
+                  ["price-desc", "Price ↓ priciest"],
+                  ["ctx-desc", "Context ↓ largest"],
+                  ["ctx-asc", "Context ↑ smallest"],
+                  ["name", "Name A–Z"],
+                ]}
+              />
+              {filtersActive && (
+                <button
+                  onClick={() => {
+                    setPriceFilter("any");
+                    setCtxFilter("any");
+                    setSizeFilter("any");
+                    setSortMode("default");
+                  }}
+                  className="rounded-[8px] px-2 py-1.5 text-xs text-zinc-500 transition hover:text-zinc-200"
+                >
+                  Reset
+                </button>
+              )}
+            </div>
             {syncError && (
               <p className="border-b border-red-400/20 bg-red-400/[0.06] px-4 py-2 text-xs text-red-200">
                 {syncError}
@@ -393,9 +578,11 @@ function ModelPicker() {
             <div ref={listRef} className="min-h-0 flex-1 overflow-y-auto p-1.5">
               {flat.length === 0 && (
                 <p className="px-3 py-6 text-center text-sm text-zinc-500">
-                  {freeOnly
-                    ? "No free models in this scope yet — hit Sync to load catalogs."
-                    : "No models match. Try Sync, clear the search, or enter a model ID below."}
+                  {filtersActive
+                    ? "No models match these filters. Try widening them or hitting Sync."
+                    : freeOnly
+                      ? "No free models in this scope yet — hit Sync to load catalogs."
+                      : "No models match. Try Sync, clear the search, or enter a model ID below."}
                 </p>
               )}
               {recentEntries.length > 0 && (
@@ -451,6 +638,7 @@ export function TopBar() {
   const setSettingsOpen = useStore((s) => s.setSettingsOpen);
   const theme = useStore((s) => s.theme);
   const setTheme = useStore((s) => s.setTheme);
+  const anchorRef = useRef<HTMLDivElement>(null);
 
   const models = modelsForProvider(activeProviderId, modelCache);
   const activeModel = models.find((mm) => mm.id === activeModelId);
@@ -460,7 +648,7 @@ export function TopBar() {
 
   return (
     <header className="pointer-events-none sticky top-0 z-30 flex items-start gap-2 px-3 pt-3 sm:px-4">
-      <div className="pointer-events-auto relative flex min-w-0 items-center gap-2">
+      <div ref={anchorRef} className="pointer-events-auto relative flex min-w-0 items-center gap-2">
         <button
           onClick={() => setSidebarOpen(!sidebarOpen)}
           className="glass flex h-9 w-9 shrink-0 items-center justify-center rounded-[10px] text-zinc-400 transition hover:text-zinc-100"
@@ -491,7 +679,7 @@ export function TopBar() {
           <ChevronDown size={15} className={cn("shrink-0 text-zinc-500 transition-transform", modelPickerOpen && "rotate-180")} />
         </button>
 
-        <ModelPicker />
+        <ModelPicker anchorRef={anchorRef} />
       </div>
 
       <div className="pointer-events-auto ml-auto flex items-center gap-2">

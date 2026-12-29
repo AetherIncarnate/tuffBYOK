@@ -30,7 +30,7 @@ export interface CostEstimate {
   source: "catalog" | "curated" | "models.dev" | "free" | "unknown";
 }
 
-type Priced = [number, number];
+type Priced = [number, number, number?]; // [inputPer1M, outputPer1M, contextTokens?]
 
 /** Bundled list prices, USD per 1M tokens, keyed by normalized model id. */
 const CURATED: Record<string, Priced> = {
@@ -121,7 +121,7 @@ function curatedPricing(key: string): ModelPricing | undefined {
 
 // ─── models.dev remote index ─────────────────────────────────────────────────
 
-const REMOTE_KEY = "tuffbyok-pricing-v1";
+const REMOTE_KEY = "tuffbyok-pricing-v2";
 const REMOTE_TTL_MS = 7 * 24 * 3600 * 1000;
 
 /** Our provider ids → models.dev provider ids (best effort; bare-id fallback covers the rest). */
@@ -178,10 +178,12 @@ export function ensureRemotePricing(): void {
           const inp = m?.cost?.input;
           const out = m?.cost?.output;
           if (typeof inp !== "number" || typeof out !== "number") continue;
+          const ctxRaw = (m as { limit?: { context?: number } })?.limit?.context;
+          const ctx = typeof ctxRaw === "number" ? ctxRaw : undefined;
           const key = normalizeModelKey(rawId);
           if (!key) continue;
-          byProvider[`${providerId}/${key}`] = [inp, out];
-          if (!(key in bare)) bare[key] = [inp, out];
+          byProvider[`${providerId}/${key}`] = [inp, out, ctx];
+          if (!(key in bare)) bare[key] = [inp, out, ctx];
         }
       }
       remoteCache = { byProvider, bare };
@@ -210,6 +212,20 @@ function remotePricing(key: string, providerId?: string): ModelPricing | undefin
   }
   const hit = longestPrefixMatch(remoteCache.bare, key);
   return hit ? { inputPer1M: hit[0], outputPer1M: hit[1] } : undefined;
+}
+
+/** Context-window size from the models.dev index, when loaded. */
+export function remoteContextFor(modelId: string, providerId?: string): number | undefined {
+  if (!remoteCache) return undefined;
+  const key = normalizeModelKey(modelId);
+  if (!key) return undefined;
+  const hint = providerId ? PROVIDER_HINTS[providerId] : undefined;
+  if (hint) {
+    const hit = remoteCache.byProvider[`${hint}/${key}`];
+    if (hit && typeof hit[2] === "number") return hit[2];
+  }
+  const hit = longestPrefixMatch(remoteCache.bare, key);
+  return hit && typeof hit[2] === "number" ? hit[2] : undefined;
 }
 
 // ─── Resolution + estimation ─────────────────────────────────────────────────
