@@ -50,7 +50,7 @@ function ThreadRow({ thread }: { thread: Thread }) {
       )}
       onClick={() => void selectThread(thread.id)}
     >
-      <BrandIcon family={detectFamily(thread.modelId)} size={16} />
+      <BrandIcon family={detectFamily(thread.modelId)} size={16} modelId={thread.modelId} />
       <div className="min-w-0 flex-1">
         <p className="truncate text-[13px] font-medium text-zinc-200">{thread.title}</p>
         <p className="truncate text-[11px] text-zinc-500">

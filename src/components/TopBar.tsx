@@ -212,7 +212,7 @@ function ModelPicker() {
                       isActive ? "bg-violet-500/[0.10]" : "hover:bg-white/[0.04]",
                     )}
                   >
-                    <BrandIcon family={detectFamily(mod.id)} size={20} />
+                    <BrandIcon family={detectFamily(mod.id)} size={20} modelId={mod.id} />
                     <span className="min-w-0 flex-1">
                       <span className="block truncate text-sm font-medium text-zinc-100">
                         {mod.name ?? mod.id}
@@ -292,7 +292,7 @@ export function TopBar() {
           onClick={() => setModelPickerOpen(!modelPickerOpen)}
           className="glass flex max-w-[min(70vw,420px)] items-center gap-2.5 rounded-[10px] py-1.5 pl-2.5 pr-2 text-left transition hover:border-white/[0.12]"
         >
-          <BrandIcon family={family} size={20} />
+          <BrandIcon family={family} size={20} modelId={activeModelId} />
           <span className="min-w-0 leading-tight">
             <span className="flex items-center gap-2">
               <span className="truncate text-sm font-medium tracking-tight text-zinc-50">

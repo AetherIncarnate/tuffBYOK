@@ -3,6 +3,7 @@ import type { ModelInfo } from "../types";
 export type ModelFamily =
   | "openai"
   | "anthropic"
+  | "claude"
   | "google"
   | "xai"
   | "deepseek"
@@ -14,6 +15,7 @@ export type ModelFamily =
   | "openrouter"
   | "literouter"
   | "linkapi"
+  | "zhipu"
   | "generic";
 
 /** Detect the model *family* from a model id — works through routers too,
@@ -23,7 +25,11 @@ export function detectFamily(modelId: string): ModelFamily {
   // Strip router prefix segments like "anthropic/" "openrouter/" "meta-llama/"
   const bare = id.split("/").pop() ?? id;
   const hay = `${id} ${bare}`;
-  if (/claude|anthropic/.test(hay)) return "anthropic";
+  // Claude gets its own family so models show the Claude logo (claude.ai),
+  // not the Anthropic company logo — including manual/router model IDs.
+  if (/claude/.test(hay)) return "claude";
+  if (/anthropic/.test(hay)) return "anthropic";
+  if (/glm|chatglm|zhipu/.test(hay)) return "zhipu";
   if (/gpt-|gpt4|gpt5|\bo1\b|\bo3\b|\bo4\b|chatgpt|codex/.test(hay)) return "openai";
   if (/gemini|gemma|google|palm|bison/.test(hay)) return "google";
   if (/grok|xai/.test(hay)) return "xai";
