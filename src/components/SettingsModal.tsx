@@ -950,65 +950,133 @@ function providerLabel(p: string): string {
 }
 
 function VaultCard() {
-  const vaultLocked = useStore((s) => s.vaultLocked);
-  const vaultNeedsSetup = useStore((s) => s.vaultNeedsSetup);
-  const lockVault = useStore((s) => s.lockVault);
+  const vaultMode = useStore((s) => s.vaultMode);
+  const vaultNeedsPassphrase = useStore((s) => s.vaultNeedsPassphrase);
+  const vaultDeviceKeyMissing = useStore((s) => s.vaultDeviceKeyMissing);
   const setupVault = useStore((s) => s.setupVault);
+  const switchToDeviceEncryption = useStore((s) => s.switchToDeviceEncryption);
+  const lockVault = useStore((s) => s.lockVault);
+  const [showForm, setShowForm] = useState(false);
   const [pw, setPw] = useState("");
+  const [pw2, setPw2] = useState("");
   const [msg, setMsg] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+
+  const usingPassphrase = vaultMode === "passphrase";
+
+  const enable = async () => {
+    if (pw.length < 8) {
+      setMsg("Use at least 8 characters.");
+      return;
+    }
+    if (pw !== pw2) {
+      setMsg("Passphrases do not match.");
+      return;
+    }
+    setBusy(true);
+    setMsg(null);
+    try {
+      await setupVault(pw);
+      setPw("");
+      setPw2("");
+      setShowForm(false);
+      setMsg("Keys re-encrypted with your passphrase.");
+    } catch {
+      setMsg("WebCrypto unavailable in this browser.");
+    }
+    setBusy(false);
+  };
+
+  const disable = async () => {
+    setBusy(true);
+    setMsg(null);
+    const ok = await switchToDeviceEncryption();
+    setMsg(
+      ok
+        ? "Switched to device-key encryption — no passphrase needed."
+        : "Could not switch: unlock the vault first.",
+    );
+    setBusy(false);
+  };
+
+  const status = vaultNeedsPassphrase
+    ? "Locked. Your keys are ciphertext-only in this browser's storage until you enter the passphrase; nothing is sent anywhere while locked."
+    : usingPassphrase
+      ? "Strongest. Keys are encrypted with a key derived from your passphrase (AES-GCM-256, PBKDF2-SHA256 at 600k iterations) and decrypt in memory only, once per session. Nobody with this device, profile or a storage dump can read them without the passphrase."
+      : "Keys are encrypted with a random device key held in this browser's IndexedDB (AES-GCM-256), and unlock automatically with no passphrase. That keeps them unreadable in a copied settings value, an exported backup or a localStorage dump — but anyone who can use this browser profile can still decrypt them.";
+
   return (
     <div className="glass-strong rounded-[14px] p-4">
-      <h4 className="flex items-center gap-2 text-sm font-semibold text-zinc-50">
-        <KeyRound size={15} className="text-zinc-500" />
-        Key vault
-      </h4>
-      <p className="mt-1 text-[13px] leading-snug text-zinc-400">
-        {vaultLocked
-          ? "Locked — your keys are ciphertext-only in this browser's storage. Unlock from the prompt to use them; nothing is sent anywhere while locked."
-          : vaultNeedsSetup
-            ? "Your API keys are still stored in plain text in this browser. Set a passphrase to encrypt them at rest (AES-GCM); you'll unlock once per session."
-            : "Your API keys and custom endpoints are encrypted at rest with a passphrase-derived key (AES-GCM). They decrypt only in memory, only after you unlock."}
+      <div className="flex items-start justify-between gap-3">
+        <h4 className="flex items-center gap-2 text-sm font-semibold text-zinc-50">
+          <KeyRound size={15} className="text-zinc-500" />
+          Key vault
+        </h4>
+        <div className="flex shrink-0 items-center gap-2">
+          <span className="rounded-full border border-white/12 px-2 py-0.5 text-[10px] uppercase tracking-wide text-zinc-400">
+            Recommended
+          </span>
+          <Toggle
+            checked={usingPassphrase || showForm}
+            onChange={(v) => {
+              setMsg(null);
+              if (v) {
+                setShowForm(true);
+              } else if (usingPassphrase) {
+                void disable();
+              } else {
+                setShowForm(false);
+              }
+            }}
+            label="Passphrase encryption"
+          />
+        </div>
+      </div>
+      <p className="mt-1 text-[12px] text-zinc-500">
+        Passphrase encryption{usingPassphrase ? " is on" : " is off"} — keys are always encrypted
+        at rest either way.
       </p>
-      {vaultNeedsSetup && !vaultLocked && (
-        <div className="mt-3 flex flex-wrap items-center gap-2">
+      <p className="mt-2 text-[13px] leading-snug text-zinc-400">{status}</p>
+      {vaultDeviceKeyMissing && (
+        <p className="mt-2 flex items-start gap-1.5 text-[12px] leading-snug text-amber-300/90">
+          <ShieldAlert size={13} className="mt-0.5 shrink-0" />
+          The device key for the previously stored keys is gone, so that copy cannot be recovered.
+          Re-enter your API keys above and they will be encrypted again.
+        </p>
+      )}
+      {showForm && !usingPassphrase && (
+        <div className="mt-3 space-y-2">
           <input
             type="password"
             value={pw}
             onChange={(e) => setPw(e.target.value)}
             placeholder="Passphrase (8+ characters)"
             autoComplete="new-password"
-            className="min-w-[180px] flex-1 rounded-[9px] border border-white/12 bg-black/30 px-2.5 py-2 text-[13px] text-zinc-100 outline-none placeholder:text-zinc-600 focus:border-white/25"
+            className="w-full rounded-[9px] border border-white/12 bg-black/30 px-2.5 py-2 text-[13px] text-zinc-100 outline-none placeholder:text-zinc-600 focus:border-white/25"
+          />
+          <input
+            type="password"
+            value={pw2}
+            onChange={(e) => setPw2(e.target.value)}
+            placeholder="Repeat passphrase"
+            autoComplete="new-password"
+            className="w-full rounded-[9px] border border-white/12 bg-black/30 px-2.5 py-2 text-[13px] text-zinc-100 outline-none placeholder:text-zinc-600 focus:border-white/25"
           />
           <button
             disabled={busy}
-            onClick={async () => {
-              if (pw.length < 8) {
-                setMsg("Use at least 8 characters.");
-                return;
-              }
-              setBusy(true);
-              setMsg(null);
-              try {
-                await setupVault(pw);
-                setPw("");
-                setMsg("Vault encrypted.");
-              } catch {
-                setMsg("WebCrypto unavailable in this browser.");
-              }
-              setBusy(false);
-            }}
+            onClick={() => void enable()}
             className="inline-flex items-center gap-2 rounded-[10px] border border-white/[0.08] bg-white/[0.03] px-3 py-2 text-[13px] text-zinc-200 transition hover:border-white/[0.14] hover:text-zinc-50 disabled:opacity-50"
           >
             <Lock size={14} className="text-zinc-500" />
-            Encrypt keys
+            Encrypt with passphrase
           </button>
         </div>
       )}
-      {!vaultLocked && !vaultNeedsSetup && (
+      {usingPassphrase && !vaultNeedsPassphrase && (
         <button
+          disabled={busy}
           onClick={() => lockVault()}
-          className="mt-3 inline-flex items-center gap-2 rounded-[10px] border border-white/[0.08] bg-white/[0.03] px-3 py-2 text-[13px] text-zinc-200 transition hover:border-white/[0.14] hover:text-zinc-50"
+          className="mt-3 inline-flex items-center gap-2 rounded-[10px] border border-white/[0.08] bg-white/[0.03] px-3 py-2 text-[13px] text-zinc-200 transition hover:border-white/[0.14] hover:text-zinc-50 disabled:opacity-50"
         >
           <Lock size={14} className="text-zinc-500" />
           Lock vault now
@@ -1016,8 +1084,9 @@ function VaultCard() {
       )}
       {msg && <p className="mt-2 text-[12px] text-zinc-500">{msg}</p>}
       <p className="mt-2 text-[11px] leading-snug text-zinc-600">
-        There is no recovery for a forgotten passphrase — keys would need to be re-entered. Chat
-        history is not encrypted and works either way.
+        There is no recovery for a forgotten passphrase — keys would need to be re-entered. Neither
+        mode can protect keys from a script running inside this page or from someone using your
+        unlocked browser. Chat history is not encrypted and works either way.
       </p>
     </div>
   );
