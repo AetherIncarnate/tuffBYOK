@@ -139,6 +139,17 @@ export function classifyError(
         message: `${name} took too long to respond (HTTP ${status ?? "?"}).\n\nUpstream: ${upstream}\n\nRetry — long prompts and reasoning models are the usual cause. A shorter prompt or a faster model helps.`,
       };
     }
+    if (/paid_model_auth_required|sign in to use this model/i.test(`${code ?? ""} ${hay}`)) {
+      const kiloPaid = ctx.providerId === "kilo";
+      return {
+        ...base,
+        kind: "auth",
+        title: "Sign-in required for paid model",
+        message: kiloPaid
+          ? `“${model}” is a paid model on Kilo Gateway — free (:free) models work anonymously, but paid ones require a signed-in Kilo account (upstream: ${upstream}).\n\nAdd your Kilo API key in Settings → Providers & Routers → Kilo Gateway (from kilocode.ai), or switch to a :free model.`
+          : `${name} requires sign-in for this model (upstream: ${upstream}). Add the provider's API key in Settings → Providers & Routers, or pick a free-tier model.`,
+      };
+    }
     if (status === 401 || status === 403 || (code !== undefined && /unauthorized|authentication|invalid.*key|api_key/i.test(code))) {
       const permissionish = status === 403 || RE.permission.test(hay);
       return {

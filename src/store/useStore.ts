@@ -23,7 +23,7 @@ import {
   providerDisplayName,
   resolveProvider,
 } from "@/lib/providers/registry";
-import { classifyError } from "@/lib/errors";
+import { classifyError, ProviderError } from "@/lib/errors";
 import {
   isKeyFailureWorthy,
   noteKeyFailure,
@@ -969,6 +969,23 @@ async function streamInto(threadId: string, assistantId: string) {
       providerId: s.activeProviderId,
       modelId: s.activeModelId,
     });
+    patch({ error: err });
+    await persistAssistant(assistantId, { error: err });
+    useStore.setState({ streamingMessageId: null });
+    return;
+  }
+
+  // Kilo Gateway: :free models work anonymously, but paid models need a
+  // signed-in Kilo key. Fail fast with guidance instead of a cryptic 401
+  // round-trip ("You need to sign in to use this model").
+  if (provider.id === "kilo" && !provider.apiKey && !s.activeModelId.includes(":free")) {
+    const err = classifyError(
+      new ProviderError("You need to sign in to use this model.", 401, {
+        error: { code: "PAID_MODEL_AUTH_REQUIRED", message: "You need to sign in to use this model." },
+        error_type: "paid_model_auth_required",
+      }),
+      { providerId: provider.id, providerName: provider.name, modelId: s.activeModelId },
+    );
     patch({ error: err });
     await persistAssistant(assistantId, { error: err });
     useStore.setState({ streamingMessageId: null });

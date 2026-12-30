@@ -297,7 +297,7 @@ function ProviderCards() {
             </div>
 
             <div className="mt-3 flex flex-col gap-2.5 sm:flex-row sm:items-center">
-              {p.requiresKey ? (
+              {p.requiresKey || p.keyOptional ? (
                 <div className="flex flex-1 flex-col gap-2">
                   <KeyInput value={key} onChange={(v) => setApiKey(p.id, v)} placeholder={`${p.name} API key`} />
                   <KeyInput
@@ -306,8 +306,9 @@ function ProviderCards() {
                     placeholder={`${p.name} backup API key (optional)`}
                   />
                   <p className="text-[11px] leading-snug text-zinc-600">
-                    If the first key fails (auth, quota, rate limit), requests retry once with the
-                    backup key and prefer whichever key works.
+                    {p.keyOptional
+                      ? "Optional — free (:free) models work without a key; paid models require a signed-in Kilo key. A backup key auto-rotates on failures."
+                      : "If the first key fails (auth, quota, rate limit), requests retry once with the backup key and prefer whichever key works."}
                   </p>
                 </div>
               ) : (

@@ -13,6 +13,8 @@ export interface ProviderDef {
   kind: ProviderKind;
   baseUrl: string;
   requiresKey: boolean;
+  /** free/keyless use allowed, but a key unlocks paid models (Kilo) */
+  keyOptional?: boolean;
   isRouter?: boolean;
   docsUrl: string;
   keyHelpUrl?: string;
@@ -113,6 +115,7 @@ export const PROVIDERS: ProviderDef[] = [
     kind: "openai",
     baseUrl: "https://ai-gateway.kilo.ai/api/v1",
     requiresKey: false,
+    keyOptional: true,
     isRouter: true,
     docsUrl: "https://kilo.ai/docs/gateway",
     keyHelpUrl: "https://kilo.ai/",
