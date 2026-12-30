@@ -103,6 +103,31 @@ export const geminiAdapter: ProviderAdapter = {
       }
       const parts: any[] = evt?.candidates?.[0]?.content?.parts ?? [];
       for (const part of parts) {
+        if (part.functionCall) {
+          yield {
+            toolCalls: [
+              {
+                name: String(part.functionCall.name ?? "tool"),
+                args:
+                  part.functionCall.args != null
+                    ? JSON.stringify(part.functionCall.args)
+                    : undefined,
+              },
+            ],
+          };
+          continue;
+        }
+        if (part.functionResponse) {
+          yield {
+            toolCalls: [
+              {
+                name: String(part.functionResponse.name ?? "tool"),
+                result: JSON.stringify(part.functionResponse.response ?? "").slice(0, 4000),
+              },
+            ],
+          };
+          continue;
+        }
         const inline = part.inlineData ?? part.inline_data;
         if (inline?.data) {
           const mime: string = inline.mimeType ?? inline.mime_type ?? "image/png";

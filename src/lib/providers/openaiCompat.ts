@@ -1,6 +1,12 @@
 import type { MediaPart, ModelInfo } from "../types";
 import type { ChatCompletionRequest, ProviderAdapter, StreamChunk } from "./ProviderAdapter";
 import { ensureOk, fetchVia, readSse, ThinkSplitter } from "./http";
+import {
+  applyToolCallDeltas,
+  toolCallAccumRecords,
+  toolCallsFromMessage,
+  type ToolCallAccum,
+} from "../toolcalls";
 import { ProviderError } from "../errors";
 import { inferCapabilities, isAudioOutputModel, isImageModel } from "../models/detect";
 
@@ -289,6 +295,7 @@ export const openAICompatAdapter: ProviderAdapter = {
       }
     }
 
+    const toolAccum = new Map<number, ToolCallAccum>();
     let sawStreamContent = false;
     let usedMessageFallback = false;
     for await (const evt of readSse(res)) {
@@ -301,6 +308,10 @@ export const openAICompatAdapter: ProviderAdapter = {
       }
       const choice = evt?.choices?.[0];
       const delta = choice?.delta ?? {};
+      applyToolCallDeltas(toolAccum, delta.tool_calls);
+      if (delta.function_call) {
+        applyToolCallDeltas(toolAccum, [{ index: 0, function: delta.function_call }]);
+      }
       const rawContent: string = typeof delta.content === "string" ? delta.content : "";
       if (rawContent) sawStreamContent = true;
       // Non-streaming JSON shape (provider ignored `stream: true`): content
@@ -337,6 +348,10 @@ export const openAICompatAdapter: ProviderAdapter = {
           : undefined,
       };
       if (media.length) chunk.media = media;
+      if (toolAccum.size === 0) {
+        const msgCalls = toolCallsFromMessage(choice?.message);
+        if (msgCalls) chunk.toolCalls = msgCalls;
+      }
       if (typeof delta.audio?.data === "string" && delta.audio.data) {
         chunk.audioData = delta.audio.data;
       }
@@ -345,11 +360,22 @@ export const openAICompatAdapter: ProviderAdapter = {
       if (!chunk.audioData && typeof messageAudio?.data === "string" && messageAudio.data) {
         chunk.audioData = messageAudio.data;
       }
-      if (chunk.content || chunk.reasoning || chunk.usage || chunk.media || chunk.audioData) yield chunk;
+      if (
+        chunk.content ||
+        chunk.reasoning ||
+        chunk.usage ||
+        chunk.media ||
+        chunk.audioData ||
+        chunk.toolCalls
+      )
+        yield chunk;
     }
     const tail = splitter.flush();
     if (tail.content || tail.reasoning) {
       yield { content: tail.content || undefined, reasoning: tail.reasoning || undefined };
+    }
+    if (toolAccum.size > 0) {
+      yield { toolCalls: toolCallAccumRecords(toolAccum) };
     }
   },
 };

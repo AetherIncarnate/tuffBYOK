@@ -2,6 +2,7 @@ import type { ProviderAdapter } from "./ProviderAdapter";
 import { ensureOk, fetchVia, readSse } from "./http";
 import { ProviderError } from "../errors";
 import { inferCapabilities, supportsWebSearch } from "../models/detect";
+import { AnthropicToolTracker } from "../toolcalls";
 
 /**
  * Anthropic native Messages API adapter.
@@ -89,6 +90,7 @@ export const anthropicAdapter: ProviderAdapter = {
     );
     await ensureOk(res);
 
+    const toolTracker = new AnthropicToolTracker();
     let inputTokens = 0;
     let outputTokens = 0;
     for await (const evt of readSse(res)) {
@@ -112,6 +114,19 @@ export const anthropicAdapter: ProviderAdapter = {
       }
       if (evt?.type === "message_stop") {
         yield { usage: { prompt: inputTokens, completion: outputTokens } };
+      }
+      if (evt?.type === "content_block_start") {
+        const rec = toolTracker.onBlockStart(evt.index ?? 0, evt.content_block);
+        if (rec) yield { toolCalls: [rec] };
+        continue;
+      }
+      if (evt?.type === "content_block_delta") {
+        toolTracker.onDelta(evt.index ?? 0, evt.delta);
+      }
+      if (evt?.type === "content_block_stop") {
+        const rec = toolTracker.onBlockStop(evt.index ?? 0);
+        if (rec) yield { toolCalls: [rec] };
+        continue;
       }
       const delta = evt?.delta;
       if (!delta) continue;

@@ -29,10 +29,13 @@ import {
   Trash2,
   Upload,
   UserRound,
+  Wallet,
   X,
 } from "lucide-react";
 import { useStore, type CloudProvider } from "@/store/useStore";
 import { classifyError } from "@/lib/errors";
+import { balanceSupported, fetchProviderBalance, formatBalance } from "@/lib/balance";
+import { resolveProvider } from "@/lib/providers/registry";
 import { getProviderDef } from "@/lib/providers/registry";
 import { PROVIDERS, customProviderId } from "@/lib/providers/registry";
 import type { CustomEndpoint, Persona } from "@/lib/types";
@@ -226,6 +229,9 @@ function ProviderCards() {
   const [syncingId, setSyncingId] = useState<string | null>(null);
   const [syncMsg, setSyncMsg] = useState<Record<string, string>>({});
   const [syncFailed, setSyncFailed] = useState<Record<string, boolean>>({});
+  const [balanceMsg, setBalanceMsg] = useState<Record<string, string>>({});
+  const [balanceFailed, setBalanceFailed] = useState<Record<string, boolean>>({});
+  const [balanceBusyId, setBalanceBusyId] = useState<string | null>(null);
 
   const sync = async (id: string) => {
     setSyncingId(id);
@@ -253,6 +259,30 @@ function ProviderCards() {
       setSyncFailed((m) => ({ ...m, [id]: true }));
     } finally {
       setSyncingId(null);
+    }
+  };
+
+  const checkBalance = async (id: string) => {
+    setBalanceBusyId(id);
+    try {
+      const provider = resolveProvider(id, useStore.getState());
+      if (!provider) throw new Error("Provider not configured");
+      const b = await fetchProviderBalance(provider);
+      setBalanceMsg((m) => ({ ...m, [id]: formatBalance(b) }));
+      setBalanceFailed((m) => ({ ...m, [id]: false }));
+    } catch (e) {
+      const err = classifyError(e, {
+        providerId: id,
+        providerName: getProviderDef(id)?.name ?? id,
+      });
+      const detail = err.message.split("\n")[0];
+      setBalanceMsg((m) => ({
+        ...m,
+        [id]: detail && detail !== err.title ? `${err.title}: ${detail}` : err.title,
+      }));
+      setBalanceFailed((m) => ({ ...m, [id]: true }));
+    } finally {
+      setBalanceBusyId(null);
     }
   };
 
@@ -347,6 +377,21 @@ function ProviderCards() {
                       ? "Test key"
                       : "Test connection"}
                 </button>
+                {balanceSupported(p.id) && (
+                  <button
+                    onClick={() => void checkBalance(p.id)}
+                    disabled={balanceBusyId === p.id}
+                    className="inline-flex items-center gap-1.5 rounded-[10px] border border-white/12 bg-white/[0.05] px-3 py-2 text-xs text-zinc-200 transition hover:bg-white/[0.1] disabled:opacity-50"
+                    title="Check account balance / remaining credits"
+                  >
+                    {balanceBusyId === p.id ? (
+                      <Loader2 size={13} className="animate-spin" />
+                    ) : (
+                      <Wallet size={13} />
+                    )}
+                    Balance
+                  </button>
+                )}
                 {p.keyHelpUrl && (
                   <a
                     href={p.keyHelpUrl}
@@ -375,6 +420,16 @@ function ProviderCards() {
                 )}
               >
                 {syncMsg[p.id]}
+              </p>
+            )}
+            {balanceMsg[p.id] && (
+              <p
+                className={cn(
+                  "mt-2 text-[11px]",
+                  balanceFailed[p.id] ? "text-red-300" : "text-zinc-400",
+                )}
+              >
+                {balanceMsg[p.id]}
               </p>
             )}
           </div>
