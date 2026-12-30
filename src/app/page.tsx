@@ -10,6 +10,7 @@ import { MessageList } from "@/components/MessageList";
 import { ArtifactPanel } from "@/components/ArtifactPanel";
 import { SettingsModal } from "@/components/SettingsModal";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
+import { VaultGate } from "@/components/VaultGate";
 import { BrandIcon } from "@/lib/icons/BrandIcon";
 import { detectFamily } from "@/lib/models/detect";
 import { handleOneDriveReturn } from "@/lib/cloud/oneDrive";
@@ -184,6 +185,7 @@ export default function Home() {
         <ArtifactPanel />
       </div>
       <SettingsModal />
+      <VaultGate />
       </ErrorBoundary>
     </div>
   );

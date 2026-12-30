@@ -98,6 +98,8 @@ export interface ChatMessage {
 export interface Thread {
   id: string;
   title: string;
+  /** True while the title is machine-generated; manual renames flip it off. */
+  titleAuto?: boolean;
   createdAt: number;
   updatedAt: number;
   pinned: boolean;
