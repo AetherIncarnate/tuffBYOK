@@ -918,7 +918,7 @@ export function TopBar() {
       <div className="pointer-events-auto ml-auto flex items-center gap-2">
         <button
           onClick={() => setSettingsOpen(true, "providers")}
-          className="glass hidden items-center gap-2 rounded-[10px] px-3 py-2 text-[13px] text-zinc-300 transition hover:text-zinc-50 sm:inline-flex"
+          className="glass hidden h-9 items-center gap-2 rounded-[10px] px-3 text-[13px] leading-none text-zinc-300 transition hover:text-zinc-50 sm:inline-flex"
         >
           <KeyRound size={14} className="text-zinc-400" />
           API Keys

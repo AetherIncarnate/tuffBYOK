@@ -84,6 +84,23 @@ html.light .md-body th, html.light .md-body td { @apply border-black/[0.08]; }
   @apply rounded-[6px] bg-white/[0.045] px-1.5 py-0.5 font-mono text-[0.85em] text-zinc-200;
 }
 html.light .md-body code:not(pre code) { @apply bg-black/[0.035] text-zinc-800; }
+.md-body kbd {
+  border: 1px solid rgb(255 255 255 / 0.16);
+  border-bottom-width: 2px;
+  background: rgb(255 255 255 / 0.07);
+  border-radius: 5px;
+  padding: 0.08em 0.45em;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.82em;
+  font-weight: 500;
+  color: rgb(244 244 245);
+  white-space: nowrap;
+}
+html.light .md-body kbd {
+  border-color: rgb(0 0 0 / 0.18);
+  background: rgb(0 0 0 / 0.05);
+  color: rgb(24 24 27);
+}
 
 /* Streaming caret (primary accent only) */
 .streaming-caret::after {

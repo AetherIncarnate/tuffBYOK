@@ -331,7 +331,7 @@ export function Composer() {
             <button
               onClick={() => setThinkingEnabled(!thinkingEnabled)}
               className={cn(
-                "inline-flex items-center gap-1.5 rounded-[8px] px-2 py-1 text-xs transition",
+                "inline-flex h-7 items-center gap-1.5 rounded-[8px] px-2 text-xs leading-none transition",
                 thinkingEnabled
                   ? "bg-white/[0.09] text-zinc-100"
                   : "text-zinc-500 hover:bg-white/[0.06] hover:text-zinc-300",
@@ -345,7 +345,7 @@ export function Composer() {
             <button
               onClick={() => setWebSearchEnabled(!webSearchEnabled)}
               className={cn(
-                "inline-flex items-center gap-1.5 rounded-[8px] px-2 py-1 text-xs transition",
+                "inline-flex h-7 items-center gap-1.5 rounded-[8px] px-2 text-xs leading-none transition",
                 webSearchEnabled
                   ? "bg-white/[0.09] text-zinc-100"
                   : webSearchSupported
@@ -370,7 +370,7 @@ export function Composer() {
               />
             </button>
 
-            <div className="ml-auto flex items-center gap-3 pr-1">
+            <div className="ml-auto flex items-center gap-3">
               {contextEstimate.tokens > 0 && (
                 <span
                   className="hidden items-center sm:inline-flex"
@@ -378,7 +378,7 @@ export function Composer() {
                 >
                   <span
                     className={cn(
-                      "whitespace-nowrap text-[11px] tabular-nums",
+                      "whitespace-nowrap text-[11px] leading-none tabular-nums",
                       contextPct !== null && contextPct >= 90
                         ? "text-red-300"
                         : contextPct !== null && contextPct >= 75
@@ -396,7 +396,7 @@ export function Composer() {
             {isStreaming ? (
               <button
                 onClick={stop}
-                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[8px] bg-red-400/[0.12] text-red-200 transition hover:bg-red-400/[0.2]"
+                className="flex h-7 w-7 shrink-0 items-center justify-center rounded-[8px] bg-red-400/[0.12] text-red-200 transition hover:bg-red-400/[0.2]"
                 title="Stop generating"
               >
                 <Square size={13} fill="currentColor" />
@@ -406,7 +406,7 @@ export function Composer() {
                 onClick={submit}
                 disabled={!canSend}
                 className={cn(
-                  "flex h-8 w-8 shrink-0 items-center justify-center rounded-[8px] transition",
+                  "flex h-7 w-7 shrink-0 items-center justify-center rounded-[8px] transition",
                   canSend
                     ? "bg-zinc-100 text-zinc-900 hover:bg-white"
                     : "bg-white/[0.05] text-zinc-600",
