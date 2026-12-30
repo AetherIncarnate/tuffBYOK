@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { KeyRound, Loader2, Lock, ShieldCheck } from "lucide-react";
+import { KeyRound, Loader2, Lock, ShieldAlert, ShieldCheck } from "lucide-react";
 import { useStore } from "@/store/useStore";
 import { cn } from "@/lib/utils/cn";
 
@@ -13,16 +13,28 @@ const btnGhost =
   "inline-flex w-full items-center justify-center rounded-[10px] border border-white/12 px-4 py-2 text-xs text-zinc-300 transition hover:bg-white/[0.05]";
 
 /**
- * Full-screen gates for the encrypted key vault:
- * - locked (encrypted blob present, not yet unlocked this load): blocking
- *   unlock overlay — the app behind it has no keys in memory.
- * - needsSetup (legacy plaintext secrets detected): one-time prompt to set
- *   a passphrase; dismissible per session, re-offered on later loads.
+ * Full-screen gates for the key vault:
+ * - needsPassphrase: a passphrase vault that hasn't been opened this load.
+ *   Blocking — the app behind it holds no keys in memory.
+ * - deviceKeyMissing: device-key ciphertext whose key is gone. Informational.
+ * - needsSetup: keys are protected by the device key only; offer the stronger
+ *   passphrase mode once, then remember the answer.
  */
 export function VaultGate() {
-  const vaultLocked = useStore((s) => s.vaultLocked);
+  const vaultNeedsPassphrase = useStore((s) => s.vaultNeedsPassphrase);
   const vaultNeedsSetup = useStore((s) => s.vaultNeedsSetup);
   const vaultSetupDismissed = useStore((s) => s.vaultSetupDismissed);
+  const vaultPromptDismissed = useStore((s) => s.vaultPromptDismissed);
+  const vaultDeviceKeyMissing = useStore((s) => s.vaultDeviceKeyMissing);
+  const vaultReady = useStore((s) => s.vaultReady);
+  const settingsOpen = useStore((s) => s.settingsOpen);
+  const hasSecrets = useStore(
+    (s) =>
+      Object.keys(s.apiKeys).length +
+        Object.keys(s.secondaryApiKeys).length +
+        s.customEndpoints.length >
+      0,
+  );
   const unlockVault = useStore((s) => s.unlockVault);
   const setupVault = useStore((s) => s.setupVault);
   const setVaultSetupDismissed = useStore((s) => s.setVaultSetupDismissed);
@@ -30,8 +42,9 @@ export function VaultGate() {
   const [pw2, setPw2] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [noticeSeen, setNoticeSeen] = useState(false);
 
-  if (vaultLocked) {
+  if (vaultNeedsPassphrase) {
     const submit = async (e: React.FormEvent) => {
       e.preventDefault();
       if (busy || !pw) return;
@@ -82,7 +95,46 @@ export function VaultGate() {
     );
   }
 
-  if (vaultNeedsSetup && !vaultSetupDismissed) {
+  if (vaultDeviceKeyMissing && !noticeSeen) {
+    return (
+      <div className="fixed inset-0 z-[65] flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm">
+        <div className="glass-strong w-full max-w-[400px] rounded-[18px] p-6">
+          <div className="mx-auto mb-4 flex h-11 w-11 items-center justify-center rounded-[12px] border border-white/12 bg-white/[0.05]">
+            <ShieldAlert size={18} className="text-amber-300" />
+          </div>
+          <h2 className="text-center text-[15px] font-semibold text-zinc-50">
+            Stored keys could not be opened
+          </h2>
+          <p className="mt-1.5 text-center text-[13px] leading-relaxed text-zinc-400">
+            Your keys were encrypted with this browser&apos;s device key, and that key is no longer
+            here — clearing site data, a new profile, or a copied settings file without its
+            IndexedDB all do this. The encrypted copy cannot be recovered, so please re-enter your
+            API keys in Settings.
+          </p>
+          <button
+            type="button"
+            onClick={() => setNoticeSeen(true)}
+            className={cn(btnPrimary, "mt-4")}
+          >
+            Got it
+          </button>
+          <p className="mt-3 text-center text-[11px] leading-snug text-zinc-600">
+            Chats, settings and personas are untouched — only the keys were encrypted.
+          </p>
+        </div>
+      </div>
+    );
+  }
+
+  // Never pop this over the Settings modal — that is where keys get pasted.
+  if (
+    vaultReady &&
+    vaultNeedsSetup &&
+    hasSecrets &&
+    !settingsOpen &&
+    !vaultSetupDismissed &&
+    !vaultPromptDismissed
+  ) {
     const submit = async (e: React.FormEvent) => {
       e.preventDefault();
       if (busy) return;
@@ -115,11 +167,13 @@ export function VaultGate() {
             <ShieldCheck size={18} className="text-zinc-200" />
           </div>
           <h2 className="text-center text-[15px] font-semibold text-zinc-50">
-            Encrypt your API keys
+            Protect your API keys with a passphrase
           </h2>
           <p className="mt-1.5 text-center text-[13px] leading-relaxed text-zinc-400">
-            Your keys currently sit in plain text in this browser storage. Set a passphrase to
-            encrypt them at rest (AES-GCM). You will enter it once per session to unlock.
+            Your keys are already encrypted with a key stored in this browser, so storage dumps and
+            exports are unreadable. A passphrase goes further: the key is derived from something
+            only you know, so nobody who gets this browser profile can decrypt them. You enter it
+            once per session.
           </p>
           <input
             type="password"
@@ -141,17 +195,18 @@ export function VaultGate() {
           {error && <p className="mt-2 text-[12px] text-red-300">{error}</p>}
           <button type="submit" disabled={busy} className={cn(btnPrimary, "mt-4")}>
             {busy ? <Loader2 size={15} className="animate-spin" /> : <KeyRound size={15} />}
-            Encrypt keys
+            Use a passphrase
           </button>
           <button
             type="button"
             onClick={() => setVaultSetupDismissed(true)}
             className={cn(btnGhost, "mt-2")}
           >
-            Not now
+            Keep device-key encryption
           </button>
           <p className="mt-3 text-center text-[11px] leading-snug text-zinc-600">
-            There is no recovery for a forgotten passphrase — keys would need to be re-entered.
+            There is no recovery for a forgotten passphrase — keys would need to be re-entered. You
+            can switch modes any time in Settings → Account.
           </p>
         </form>
       </div>

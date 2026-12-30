@@ -16,13 +16,22 @@ import { uid } from "@/lib/types";
 import type { MessageError } from "@/lib/types";
 import { storage } from "@/lib/storage/indexedDb";
 import {
+  VaultDeviceError,
   vaultUnlock as vaultDecrypt,
   vaultSetup as vaultEncryptSetup,
+  vaultSetupDevice,
+  vaultDeviceUnlock,
+  vaultDeviceStorageAvailable,
+  vaultDiscardBlob,
+  vaultBlobKind,
+  vaultHasKey,
   vaultLockKey,
   vaultIsLocked,
-  vaultHasPlaintext,
+  vaultSecretsPresent,
+  vaultWipeDeviceKey,
   createVaultStorage,
 } from "@/lib/vault";
+import type { VaultKind, VaultSecrets } from "@/lib/vault";
 import { cleanAutoTitle } from "@/lib/title";
 import {
   adapterFor,
@@ -73,6 +82,9 @@ export interface Settings {
   thinkingEnabled: boolean;
   webSearchEnabled: boolean;
   autoTitleEnabled: boolean;
+  /** "passphrase" = recommended vault; "device" = passphrase-free key. */
+  vaultMode: VaultKind;
+  vaultPromptDismissed: boolean;
   hideUnconfiguredProviders: boolean;
   hideLocalProviders: boolean;
   hiddenProviderIds: string[];
@@ -135,6 +147,8 @@ const initialSettings: Settings = {
   thinkingEnabled: true,
   webSearchEnabled: false,
   autoTitleEnabled: true,
+  vaultMode: "device",
+  vaultPromptDismissed: false,
   hideUnconfiguredProviders: false,
   hideLocalProviders: false,
   hiddenProviderIds: [],
@@ -244,6 +258,8 @@ function sanitizePersistedSettings(raw: unknown): Settings {
     thinkingEnabled: r.thinkingEnabled !== false,
     webSearchEnabled: r.webSearchEnabled === true,
     autoTitleEnabled: r.autoTitleEnabled !== false,
+    vaultMode: r.vaultMode === "passphrase" ? "passphrase" : "device",
+    vaultPromptDismissed: r.vaultPromptDismissed === true,
     hideUnconfiguredProviders: r.hideUnconfiguredProviders === true,
     hideLocalProviders: r.hideLocalProviders === true,
     hiddenProviderIds: Array.isArray(r.hiddenProviderIds)
@@ -309,9 +325,17 @@ interface Runtime {
   failoverNotice: string | null;
   // Encrypted-vault lifecycle (never persisted): seeded from vault.ts
   // rehydration state via onRehydrateStorage.
+  /** No secrets in memory (locked passphrase vault, or an unopenable blob). */
   vaultLocked: boolean;
+  /** Blocking unlock gate: a passphrase vault that hasn't been opened. */
+  vaultNeedsPassphrase: boolean;
+  /** Passphrase encryption is available but not switched on. */
   vaultNeedsSetup: boolean;
   vaultSetupDismissed: boolean;
+  /** Device-key ciphertext whose key no longer exists on this device. */
+  vaultDeviceKeyMissing: boolean;
+  /** The at-rest state has been settled (post-boot). */
+  vaultReady: boolean;
 }
 
 interface Actions {
@@ -361,6 +385,7 @@ interface Actions {
   setAudioReplies(v: boolean): void;
   setAutoTitleEnabled(v: boolean): void;
   setupVault(passphrase: string): Promise<void>;
+  switchToDeviceEncryption(): Promise<boolean>;
   unlockVault(passphrase: string): Promise<boolean>;
   lockVault(): void;
   setVaultSetupDismissed(v: boolean): void;
@@ -400,10 +425,16 @@ export const useStore = create<Store>()(
       artifact: null,
       failoverNotice: null,
       vaultLocked: false,
+      vaultNeedsPassphrase: false,
       vaultNeedsSetup: false,
       vaultSetupDismissed: false,
+      vaultDeviceKeyMissing: false,
+      vaultReady: false,
 
       async boot() {
+        // Before anything can read a key: open the device vault, or raise the
+        // lock gate, or wrap legacy plaintext secrets.
+        await ensureVaultReady();
         ensureRemotePricing(); // lazy models.dev pricing index; never blocks boot
         let threads: Thread[] = [];
         try {
@@ -856,31 +887,52 @@ export const useStore = create<Store>()(
         set({ autoTitleEnabled: v });
       },
       async setupVault(passphrase) {
-        const s = get();
-        await vaultEncryptSetup(
-          {
-            apiKeys: s.apiKeys,
-            secondaryApiKeys: s.secondaryApiKeys,
-            customEndpoints: s.customEndpoints,
-          },
-          passphrase,
-        );
-        set({ vaultNeedsSetup: false, vaultLocked: false, vaultSetupDismissed: false });
-        // Force a persist cycle so ciphertext replaces the plaintext blob.
+        await vaultEncryptSetup(secretsOf(get()), passphrase);
+        set({
+          vaultMode: "passphrase",
+          vaultNeedsSetup: false,
+          vaultNeedsPassphrase: false,
+          vaultLocked: false,
+          vaultDeviceKeyMissing: false,
+          vaultSetupDismissed: false,
+          vaultPromptDismissed: false,
+          vaultReady: true,
+        });
+        // Force a persist cycle so the new ciphertext lands immediately.
         set({ theme: get().theme });
+      },
+      async switchToDeviceEncryption() {
+        // Re-wrap the same secrets with the device key. Only possible while
+        // they are in memory, i.e. never from behind the lock screen.
+        if (get().vaultNeedsPassphrase) return false;
+        try {
+          await vaultSetupDevice(secretsOf(get()));
+          set({
+            vaultMode: "device",
+            vaultNeedsSetup: true,
+            vaultNeedsPassphrase: false,
+            vaultLocked: false,
+            vaultDeviceKeyMissing: false,
+            // They just chose this explicitly — don't re-pitch the passphrase.
+            vaultSetupDismissed: true,
+            vaultPromptDismissed: true,
+            vaultReady: true,
+          });
+          set({ theme: get().theme });
+          return true;
+        } catch {
+          return false;
+        }
       },
       async unlockVault(passphrase) {
         try {
           const secrets = await vaultDecrypt(passphrase);
-          const s = get();
+          mergeVaultSecrets(secrets);
           set({
-            apiKeys: { ...secrets.apiKeys, ...s.apiKeys },
-            secondaryApiKeys: { ...secrets.secondaryApiKeys, ...s.secondaryApiKeys },
-            customEndpoints: (secrets.customEndpoints?.length
-              ? secrets.customEndpoints
-              : s.customEndpoints) as typeof s.customEndpoints,
             vaultLocked: false,
+            vaultNeedsPassphrase: false,
             vaultNeedsSetup: false,
+            vaultReady: true,
           });
           return true;
         } catch {
@@ -888,16 +940,19 @@ export const useStore = create<Store>()(
         }
       },
       lockVault() {
+        // Device-key vaults re-open themselves, so locking one is theatre.
+        if (vaultBlobKind() !== "passphrase") return;
         vaultLockKey();
         set({
-          vaultLocked: vaultIsLocked(),
+          vaultLocked: true,
+          vaultNeedsPassphrase: true,
           apiKeys: {},
           secondaryApiKeys: {},
           customEndpoints: [],
         });
       },
       setVaultSetupDismissed(v) {
-        set({ vaultSetupDismissed: v });
+        set({ vaultSetupDismissed: v, vaultPromptDismissed: v });
       },
       setAudioVoice(v) {
         set({ audioVoice: v });
@@ -1022,6 +1077,17 @@ export const useStore = create<Store>()(
       async wipeAll() {
         abortController?.abort();
         await storage.wipe();
+        // Destroy the vault with the data: the key, and the ciphertext that
+        // would otherwise resurrect the old secrets on the next unlock.
+        await vaultWipeDeviceKey();
+        vaultDiscardBlob();
+        set({
+          vaultLocked: false,
+          vaultNeedsPassphrase: false,
+          vaultNeedsSetup: true,
+          vaultDeviceKeyMissing: false,
+          vaultReady: true,
+        });
         set({
           ...initialSettings,
           threads: [],
@@ -1037,12 +1103,14 @@ export const useStore = create<Store>()(
       version: 2,
       storage: createJSONStorage(() => createVaultStorage()),
       onRehydrateStorage: () => () => {
-        // vault.ts getItem may have flagged a locked blob or legacy
-        // plaintext secrets — seed the ephemeral gate flags.
+        // vault.ts getItem has already parsed storage: surface the blob state
+        // now so the lock gate can paint before boot() settles the rest.
         try {
+          const kind = vaultBlobKind();
           useStore.setState({
             vaultLocked: vaultIsLocked(),
-            vaultNeedsSetup: vaultHasPlaintext(),
+            vaultNeedsPassphrase: kind === "passphrase" && vaultIsLocked(),
+            vaultNeedsSetup: kind !== "passphrase",
           });
         } catch {
           /* store not ready yet */
@@ -1065,6 +1133,8 @@ export const useStore = create<Store>()(
         thinkingEnabled: state.thinkingEnabled,
         webSearchEnabled: state.webSearchEnabled,
         autoTitleEnabled: state.autoTitleEnabled,
+        vaultMode: state.vaultMode,
+        vaultPromptDismissed: state.vaultPromptDismissed,
         hideUnconfiguredProviders: state.hideUnconfiguredProviders,
         hideLocalProviders: state.hideLocalProviders,
         hiddenProviderIds: state.hiddenProviderIds,
@@ -1087,6 +1157,129 @@ export const useStore = create<Store>()(
     },
   ),
 );
+
+// ─── Key vault lifecycle ─────────────────────────────────────────────────────
+
+function secretsOf(
+  s: Pick<Settings, "apiKeys" | "secondaryApiKeys" | "customEndpoints">,
+): VaultSecrets {
+  return {
+    apiKeys: s.apiKeys,
+    secondaryApiKeys: s.secondaryApiKeys,
+    customEndpoints: s.customEndpoints,
+  };
+}
+
+function mergeVaultSecrets(secrets: VaultSecrets): void {
+  const s = useStore.getState();
+  useStore.setState({
+    apiKeys: { ...secrets.apiKeys, ...s.apiKeys },
+    secondaryApiKeys: { ...secrets.secondaryApiKeys, ...s.secondaryApiKeys },
+    customEndpoints: (secrets.customEndpoints?.length
+      ? secrets.customEndpoints
+      : s.customEndpoints) as typeof s.customEndpoints,
+  });
+}
+
+/**
+ * Settle the at-rest state of the secrets before anything reads a key:
+ * passphrase blob → ask the user; device blob → open it silently; no blob →
+ * wrap whatever is in storage with a device key so nothing stays plaintext.
+ */
+async function ensureVaultReady(): Promise<void> {
+  try {
+    const kind = vaultBlobKind();
+    if (kind === "passphrase") {
+      useStore.setState({
+        vaultMode: "passphrase",
+        vaultLocked: true,
+        vaultNeedsPassphrase: true,
+        vaultNeedsSetup: false,
+        vaultReady: true,
+      });
+      return;
+    }
+    if (kind === "device") {
+      try {
+        mergeVaultSecrets(await vaultDeviceUnlock());
+        useStore.setState({
+          vaultMode: "device",
+          vaultLocked: false,
+          vaultNeedsPassphrase: false,
+          vaultNeedsSetup: true,
+          vaultDeviceKeyMissing: false,
+          vaultReady: true,
+        });
+      } catch (e) {
+        // "missing" means the key itself is gone, so this ciphertext can
+        // never be read again — drop it so new keys can be saved. Anything
+        // else (IndexedDB blocked) is transient: keep the blob untouched.
+        const dead = e instanceof VaultDeviceError && e.reason === "missing";
+        if (dead) vaultDiscardBlob();
+        useStore.setState({
+          vaultMode: "device",
+          vaultLocked: !dead,
+          vaultNeedsPassphrase: false,
+          vaultNeedsSetup: true,
+          vaultDeviceKeyMissing: true,
+          vaultReady: true,
+        });
+      }
+      return;
+    }
+    await ensureDeviceVault();
+    useStore.setState({
+      vaultLocked: false,
+      vaultNeedsPassphrase: false,
+      vaultNeedsSetup: vaultBlobKind() !== "passphrase",
+      vaultReady: true,
+    });
+  } catch {
+    useStore.setState({ vaultReady: true });
+  }
+}
+
+/**
+ * Baseline protection: with no passphrase chosen, secrets are wrapped with a
+ * random device key (generated on demand, kept in IndexedDB). Reversible
+ * without the user, so there is no lock screen — but storage never holds
+ * readable keys.
+ */
+async function ensureDeviceVault(): Promise<void> {
+  try {
+    const s = useStore.getState();
+    if (s.vaultMode === "passphrase" || vaultBlobKind() === "passphrase") return;
+    if (vaultHasKey()) return; // already encrypting on every write
+    if (vaultIsLocked()) return; // a device blob we couldn't open — leave it
+    if (!vaultDeviceStorageAvailable()) return; // no WebCrypto/IndexedDB here
+    const secrets = secretsOf(s);
+    if (!vaultSecretsPresent(secrets)) return; // nothing worth encrypting yet
+    await vaultSetupDevice(secrets);
+    useStore.setState({ vaultMode: "device", vaultLocked: false, vaultDeviceKeyMissing: false });
+    // Touch state so persist rewrites storage as ciphertext right away.
+    useStore.setState({ theme: useStore.getState().theme });
+  } catch {
+    /* keep whatever protection is already in place */
+  }
+}
+
+// A key pasted mid-session must not sit in plaintext until the next reload.
+let lastApiKeys: unknown;
+let lastSecondaryKeys: unknown;
+let lastEndpoints: unknown;
+useStore.subscribe((s) => {
+  if (
+    s.apiKeys === lastApiKeys &&
+    s.secondaryApiKeys === lastSecondaryKeys &&
+    s.customEndpoints === lastEndpoints
+  ) {
+    return;
+  }
+  lastApiKeys = s.apiKeys;
+  lastSecondaryKeys = s.secondaryApiKeys;
+  lastEndpoints = s.customEndpoints;
+  void ensureDeviceVault();
+});
 
 // ─── Streaming engine ────────────────────────────────────────────────────────
 async function streamInto(threadId: string, assistantId: string) {
