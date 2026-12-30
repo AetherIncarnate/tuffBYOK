@@ -13,6 +13,7 @@ import type {
   Thread,
 } from "@/lib/types";
 import { uid } from "@/lib/types";
+import type { MessageError } from "@/lib/types";
 import { storage } from "@/lib/storage/indexedDb";
 import {
   adapterFor,
@@ -40,7 +41,8 @@ import {
   withModelSuccess,
 } from "@/lib/models/errorStats";
 import { parseBackup } from "@/lib/storage/backup";
-import { ensureRemotePricing, estimateCostUsd } from "@/lib/pricing";
+import { ensureRemotePricing, estimateCostUsd, formatUsd } from "@/lib/pricing";
+import { sanitizeBudgetUsd } from "@/lib/budget";
 
 // ─── Persisted settings (localStorage via zustand/persist) ───────────────────
 export type CloudProvider = "google" | "onedrive";
@@ -79,6 +81,9 @@ export interface Settings {
   totalSpendUsd: number;
   totalPromptTokens: number;
   totalCompletionTokens: number;
+  /** Optional spend caps in USD (0 = off): soft warning + hard stop. */
+  budgetWarnUsd: number;
+  budgetHardUsd: number;
 }
 
 export const DEFAULT_PERSONAS: Persona[] = [
@@ -134,6 +139,8 @@ const initialSettings: Settings = {
   totalSpendUsd: 0,
   totalPromptTokens: 0,
   totalCompletionTokens: 0,
+  budgetWarnUsd: 0,
+  budgetHardUsd: 0,
 };
 
 
@@ -266,6 +273,8 @@ function sanitizePersistedSettings(raw: unknown): Settings {
       r.totalCompletionTokens >= 0
         ? Math.round(r.totalCompletionTokens)
         : 0,
+    budgetWarnUsd: sanitizeBudgetUsd(r.budgetWarnUsd),
+    budgetHardUsd: sanitizeBudgetUsd(r.budgetHardUsd),
   };
 }
 
@@ -284,6 +293,7 @@ interface Runtime {
   modelPickerOpen: boolean;
   searchThreadIds: string[] | null;
   artifact: ArtifactData | null;
+  failoverNotice: string | null;
 }
 
 interface Actions {
@@ -309,6 +319,8 @@ interface Actions {
   setSettingsOpen(v: boolean, tab?: string): void;
   setModelPickerOpen(v: boolean): void;
   setArtifact(a: ArtifactData | null): void;
+  setFailoverNotice(n: string | null): void;
+  setBudget(warnUsd: number, hardUsd: number): void;
   // settings
   setApiKey(providerId: string, key: string): void;
   setActiveModel(providerId: string, modelId: string): void;
@@ -346,6 +358,8 @@ interface Actions {
 
 export type Store = Settings & Runtime & Actions;
 
+let failoverSeq = 0;
+
 export const useStore = create<Store>()(
   persist(
     (set, get) => ({
@@ -361,6 +375,7 @@ export const useStore = create<Store>()(
       modelPickerOpen: false,
       searchThreadIds: null,
       artifact: null,
+      failoverNotice: null,
 
       async boot() {
         ensureRemotePricing(); // lazy models.dev pricing index; never blocks boot
@@ -689,6 +704,21 @@ export const useStore = create<Store>()(
       setArtifact(artifact) {
         set({ artifact });
       },
+      setFailoverNotice(n) {
+        const seq = ++failoverSeq;
+        set({ failoverNotice: n });
+        if (n) {
+          window.setTimeout(() => {
+            if (seq === failoverSeq) set({ failoverNotice: null });
+          }, 9000);
+        }
+      },
+      setBudget(warnUsd, hardUsd) {
+        set({
+          budgetWarnUsd: sanitizeBudgetUsd(warnUsd),
+          budgetHardUsd: sanitizeBudgetUsd(hardUsd),
+        });
+      },
 
       setApiKey(providerId, key) {
         set({ apiKeys: { ...get().apiKeys, [providerId]: key } });
@@ -841,6 +871,9 @@ export const useStore = create<Store>()(
           if (typeof rotated.apiKeyIndex === "number") {
             noteKeySuccess(rotated.id, rotated.apiKeyIndex);
           }
+          get().setFailoverNotice(
+            `Primary key failed for ${provider.name} — switched to your backup key.`,
+          );
         }
         set({ modelCache: { ...get().modelCache, [providerId]: models } });
         return models;
@@ -905,6 +938,8 @@ export const useStore = create<Store>()(
             r.totalCompletionTokens >= 0
               ? Math.round(r.totalCompletionTokens)
               : get().totalCompletionTokens,
+          budgetWarnUsd: sanitizeBudgetUsd(r.budgetWarnUsd),
+          budgetHardUsd: sanitizeBudgetUsd(r.budgetHardUsd),
         });
       },
 
@@ -954,6 +989,8 @@ export const useStore = create<Store>()(
         microsoftClientId: state.microsoftClientId,
         cloudLastBackupAt: state.cloudLastBackupAt,
         totalSpendUsd: state.totalSpendUsd,
+        budgetWarnUsd: state.budgetWarnUsd,
+        budgetHardUsd: state.budgetHardUsd,
         totalPromptTokens: state.totalPromptTokens,
         totalCompletionTokens: state.totalCompletionTokens,
       }),
@@ -993,6 +1030,22 @@ async function streamInto(threadId: string, assistantId: string) {
       }),
       { providerId: provider.id, providerName: provider.name, modelId: s.activeModelId },
     );
+    patch({ error: err });
+    await persistAssistant(assistantId, { error: err });
+    useStore.setState({ streamingMessageId: null });
+    return;
+  }
+
+  // Budget hard cap: refuse to spend past the user's limit before any
+  // network call. Spend is the lifetime estimate (resettable in Settings).
+  if (s.budgetHardUsd > 0 && s.totalSpendUsd >= s.budgetHardUsd) {
+    const err: MessageError = {
+      kind: "budget",
+      title: "Budget limit reached",
+      message: `Estimated spend is \u2248 ${formatUsd(s.totalSpendUsd)}, at your ${formatUsd(s.budgetHardUsd)} hard budget cap, so this request was not sent. Raise or remove the cap \u2014 or reset the spend counters \u2014 in Settings \u2192 Data & Backup.`,
+      providerId: provider.id,
+      modelId: s.activeModelId,
+    };
     patch({ error: err });
     await persistAssistant(assistantId, { error: err });
     useStore.setState({ streamingMessageId: null });
@@ -1090,6 +1143,9 @@ async function streamInto(threadId: string, assistantId: string) {
       if (typeof rotated.apiKeyIndex === "number") {
         noteKeySuccess(rotated.id, rotated.apiKeyIndex);
       }
+      useStore.getState().setFailoverNotice(
+        `Primary key failed for ${provider.name} — switched to your backup key.`,
+      );
     }
   } catch (err) {
     if (err instanceof DOMException && err.name === "AbortError") {

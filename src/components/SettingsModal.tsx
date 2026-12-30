@@ -32,6 +32,8 @@ import {
   X,
 } from "lucide-react";
 import { useStore, type CloudProvider } from "@/store/useStore";
+import { classifyError } from "@/lib/errors";
+import { getProviderDef } from "@/lib/providers/registry";
 import { PROVIDERS, customProviderId } from "@/lib/providers/registry";
 import type { CustomEndpoint, Persona } from "@/lib/types";
 import { uid } from "@/lib/types";
@@ -223,14 +225,32 @@ function ProviderCards() {
   const setSecondaryApiKey = useStore((s) => s.setSecondaryApiKey);
   const [syncingId, setSyncingId] = useState<string | null>(null);
   const [syncMsg, setSyncMsg] = useState<Record<string, string>>({});
+  const [syncFailed, setSyncFailed] = useState<Record<string, boolean>>({});
 
   const sync = async (id: string) => {
     setSyncingId(id);
     try {
       const models = await fetchModels(id);
-      setSyncMsg((m) => ({ ...m, [id]: `Synced ${models.length} models` }));
+      const def = getProviderDef(id);
+      const needsKey = !!(def?.requiresKey || def?.keyOptional);
+      setSyncMsg((m) => ({
+        ...m,
+        [id]: needsKey
+          ? `Key works \u2014 ${models.length} models accessible`
+          : `Connection works \u2014 ${models.length} models accessible`,
+      }));
+      setSyncFailed((m) => ({ ...m, [id]: false }));
     } catch (e) {
-      setSyncMsg((m) => ({ ...m, [id]: e instanceof Error ? e.message : "Sync failed" }));
+      const err = classifyError(e, {
+        providerId: id,
+        providerName: getProviderDef(id)?.name ?? id,
+      });
+      const detail = err.message.split("\n")[0];
+      setSyncMsg((m) => ({
+        ...m,
+        [id]: detail && detail !== err.title ? `${err.title}: ${detail}` : err.title,
+      }));
+      setSyncFailed((m) => ({ ...m, [id]: true }));
     } finally {
       setSyncingId(null);
     }
@@ -321,7 +341,11 @@ function ProviderCards() {
                   className="inline-flex items-center gap-1.5 rounded-[10px] border border-white/12 bg-white/[0.05] px-3 py-2 text-xs text-zinc-200 transition hover:bg-white/[0.1] disabled:opacity-50"
                 >
                   {syncingId === p.id ? <Loader2 size={13} className="animate-spin" /> : <RefreshCw size={13} />}
-                  Fetch models
+                  {syncingId === p.id
+                    ? "Testing\u2026"
+                    : p.requiresKey || p.keyOptional
+                      ? "Test key"
+                      : "Test connection"}
                 </button>
                 {p.keyHelpUrl && (
                   <a
@@ -343,7 +367,16 @@ function ProviderCards() {
               </div>
               <Toggle checked={!!proxyByProvider[p.id]} onChange={(v) => setProxy(p.id, v)} label="Use proxy" />
             </div>
-            {syncMsg[p.id] && <p className="mt-2 text-[11px] text-zinc-500">{syncMsg[p.id]}</p>}
+            {syncMsg[p.id] && (
+              <p
+                className={cn(
+                  "mt-2 text-[11px]",
+                  syncFailed[p.id] ? "text-red-300" : "text-zinc-500",
+                )}
+              >
+                {syncMsg[p.id]}
+              </p>
+            )}
           </div>
         );
       })}
@@ -1687,6 +1720,9 @@ function DataTab() {
   const totalPromptTokens = useStore((s) => s.totalPromptTokens);
   const totalCompletionTokens = useStore((s) => s.totalCompletionTokens);
   const resetSpend = useStore((s) => s.resetSpend);
+  const budgetWarnUsd = useStore((s) => s.budgetWarnUsd);
+  const budgetHardUsd = useStore((s) => s.budgetHardUsd);
+  const setBudget = useStore((s) => s.setBudget);
   const [confirmResetSpend, setConfirmResetSpend] = useState(false);
   const applyImportedSettings = useStore((s) => s.applyImportedSettings);
   const refreshThreads = useStore((s) => s.refreshThreads);
@@ -1807,6 +1843,38 @@ function DataTab() {
             {confirmResetSpend ? "Click again to reset" : "Reset counters"}
           </button>
         </p>
+        <div className="mt-4 flex flex-wrap items-end gap-x-3 gap-y-2 border-t border-white/[0.06] pt-3">
+          <label className="flex flex-col gap-1">
+            <span className="text-[11px] font-medium text-zinc-400">Soft warning at ($)</span>
+            <input
+              type="number"
+              min={0}
+              step="any"
+              inputMode="decimal"
+              placeholder="Off"
+              value={budgetWarnUsd || ""}
+              onChange={(e) => setBudget(parseFloat(e.target.value) || 0, budgetHardUsd)}
+              className="w-28 rounded-[8px] border border-white/12 bg-black/30 px-2.5 py-1.5 text-[13px] text-zinc-100 outline-none focus:border-white/25"
+            />
+          </label>
+          <label className="flex flex-col gap-1">
+            <span className="text-[11px] font-medium text-zinc-400">Hard stop at ($)</span>
+            <input
+              type="number"
+              min={0}
+              step="any"
+              inputMode="decimal"
+              placeholder="Off"
+              value={budgetHardUsd || ""}
+              onChange={(e) => setBudget(budgetWarnUsd, parseFloat(e.target.value) || 0)}
+              className="w-28 rounded-[8px] border border-white/12 bg-black/30 px-2.5 py-1.5 text-[13px] text-zinc-100 outline-none focus:border-white/25"
+            />
+          </label>
+          <p className="max-w-xs text-[11px] leading-snug text-zinc-500">
+            0 = off. The hard stop blocks new requests once estimated lifetime spend (since
+            last reset) reaches it; the soft warning just shows a banner.
+          </p>
+        </div>
       </div>
 
       <CloudBackupCard />

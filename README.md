@@ -67,6 +67,7 @@ Your keys and chats are **never** stored on Vercel — they live in the visitor'
   primary actions on near-black, with color reserved for status (amber/red warnings,
   green free badges) — no always-on status dots cluttering the bars.
 - **Rich markdown** — GFM tables/task-lists, KaTeX math, syntax-highlighted code blocks, and inline HTML from the model (e.g. `<kbd>` keycaps) all render; raw HTML passes through a sanitizer that strips scripts, event handlers and `javascript:` URLs.
+- **Key & cost controls** — per-provider **Test key** validation with classified failure reasons, primary+backup keys with auto-rotation (and a visible notice when it happens), per-message token/cost footers from a live-updated pricing chain, and optional **budget caps** (soft warning + hard stop) in Settings → Data & Backup. Keys are sent only in request headers, never URLs, and there is no analytics/logging of keys.
 - **Run code & artifacts** — JavaScript code blocks get a **Run** button (executes in a sandboxed iframe with captured console output; an 8s timeout stops runaways) and substantial HTML/JS/JSX blocks get an **Artifact** button opening a side panel (right column on desktop, full-screen on mobile) with a live preview — HTML renders directly, React/TSX is transpiled with Babel + React from CDN inside the sandbox — plus code view, copy and download. Sandbox iframes are opaque-origin: ran code can't touch this app's storage or keys.
 - **Provider & model switcher** — real Logo.dev brand logo, provider as secondary text, live catalog sync,
   search, and manual model-ID entry. Routed models show their *family* icon
@@ -181,15 +182,32 @@ create policy "users manage own sync data" on public.user_data
   for all using (auth.uid() = user_id) with check (auth.uid() = user_id);
 ```
 
-Behavior: the first device to sign in uploads its current data (if the account has none); a new device signing in downloads the account copy, replacing its local data. Afterwards changes push automatically a few seconds after they happen, and each tab re-checks on focus. Settings → Account → **Sync across devices** has an auto-sync toggle, an **Include API keys** toggle (default on — keys then live in your project, readable only by your account), a manual **Sync now**, and the last-synced time. If the table is missing, sync reports a "table not found" error in that card instead of failing silently.
+Behavior: the first device to sign in uploads its current data (if the account has none); a new device signing in downloads the account copy, replacing its local data. Afterwards changes push automatically a few seconds after they happen, and each tab re-checks on focus. Settings → Account → **Sync across devices** has an auto-sync toggle, an **Include API keys** toggle (default off — keys sync only if you opt in; they then live in your own project, readable only by your account), a manual **Sync now**, and the last-synced time. If the table is missing, sync reports a "table not found" error in that card instead of failing silently.
 
 ## Client-side key security
 
-- Keys are stored **only** in `localStorage` on this device (`tuffbyok-settings`).
-- Requests go **directly from your browser** to the provider/router you selected —
-  there is no app backend collecting prompts or keys.
-- The optional `/api/proxy` forwards the request transiently and stores/logs nothing.
-- Treat exported backup files as secrets (they contain keys).
+- Keys live in `localStorage` on this device (`tuffbyok-settings`). They are never
+  sent to any TuffBYOK server: requests go from your browser directly to the
+  provider/router you selected, with the key in an **Authorization-style header**
+  (`Authorization: Bearer …`, `x-api-key`, or `x-goog-api-key` for Gemini) — never
+  in a URL/query string. There is no analytics, no error-reporting SDK, and no
+  logging of keys anywhere in the client.
+- The optional `/api/proxy` (per-provider CORS workaround) forwards the request
+  transiently and stores/logs nothing; the key exists only for the life of that
+  one request.
+- Optional cross-device sync sends your data (settings, chats) to **your own**
+  Supabase project. API keys are included only if you explicitly turn on
+  **Include API keys** in Settings → Account (default off); with it off, a new
+  device keeps its own locally-entered keys.
+- Each provider card has a **Test key** button that validates the key against the
+  provider's model list and reports the classified failure reason (auth, quota,
+  permission…) before you ever send a chat. A second (backup) key per provider
+  auto-rotates in on auth/quota/rate-limit failures — and the switch is shown to
+  you as a notice above the composer.
+- **Budget caps** live in Settings → Data & Backup: an optional soft warning and
+  a hard stop that refuses new requests once estimated lifetime spend reaches it.
+- Treat exported backup files as secrets (they contain keys); the encrypted
+  export format (AES-GCM + passphrase) is there for exactly this reason.
 - Use scoped/limited keys where your provider supports them.
 
 ## Architecture (backend-ready)

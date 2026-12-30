@@ -6,14 +6,23 @@ import { inferCapabilities, supportsWebSearch } from "../models/detect";
 /**
  * Google Gemini adapter (generative language API, SSE streaming).
  * Parses `thought` parts (Gemini thinking models) separately from text.
+ * The API key travels in the x-goog-api-key header — never in the URL
+ * (query strings leak into logs, history and referrer headers).
  */
 export const geminiAdapter: ProviderAdapter = {
   async fetchModels(provider) {
     const base = provider.baseUrl.replace(/\/$/, "");
-    const url = `${base}/models?key=${encodeURIComponent(provider.apiKey)}`;
+    const url = `${base}/models`;
     const res = await fetchVia(
       url,
-      { method: "GET", headers: { "content-type": "application/json", ...provider.extraHeaders } },
+      {
+        method: "GET",
+        headers: {
+          "content-type": "application/json",
+          ...(provider.apiKey ? { "x-goog-api-key": provider.apiKey } : {}),
+          ...provider.extraHeaders,
+        },
+      },
       provider.useProxy,
     );
     await ensureOk(res);
@@ -37,7 +46,7 @@ export const geminiAdapter: ProviderAdapter = {
   async *streamChat(req) {
     const { provider, modelId } = req;
     const base = provider.baseUrl.replace(/\/$/, "");
-    const url = `${base}/models/${modelId}:streamGenerateContent?alt=sse&key=${encodeURIComponent(provider.apiKey)}`;
+    const url = `${base}/models/${modelId}:streamGenerateContent?alt=sse`;
 
     const contents = req.messages
       .filter((m) => m.role !== "system")
@@ -72,7 +81,11 @@ export const geminiAdapter: ProviderAdapter = {
       url,
       {
         method: "POST",
-        headers: { "content-type": "application/json", ...provider.extraHeaders },
+        headers: {
+          "content-type": "application/json",
+          ...(provider.apiKey ? { "x-goog-api-key": provider.apiKey } : {}),
+          ...provider.extraHeaders,
+        },
         body: JSON.stringify(body),
         signal: req.signal,
       },

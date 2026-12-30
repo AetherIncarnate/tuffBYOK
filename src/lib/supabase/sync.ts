@@ -44,13 +44,13 @@ export function loadSyncPrefs(): SyncPrefs {
       const o = JSON.parse(raw) as Partial<SyncPrefs>;
       return {
         autoSync: o.autoSync !== false,
-        includeApiKeys: o.includeApiKeys !== false,
+        includeApiKeys: o.includeApiKeys === true,
       };
     }
   } catch {
     // fall through to defaults
   }
-  return { autoSync: true, includeApiKeys: true };
+  return { autoSync: true, includeApiKeys: false };
 }
 
 export function saveSyncPrefs(patch: Partial<SyncPrefs>): SyncPrefs {

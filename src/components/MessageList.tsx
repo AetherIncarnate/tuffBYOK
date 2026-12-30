@@ -21,6 +21,7 @@ import {
   PanelRightOpen,
   Play,
   PackageX,
+  PiggyBank,
   Pencil,
   RefreshCw,
   RotateCcw,
@@ -262,6 +263,7 @@ const ERROR_ICONS: Record<MessageError["kind"], ReactNode> = {
   not_found: <FileWarning size={18} />,
   server: <ServerOff size={18} />,
   aborted: <TriangleAlert size={18} />,
+  budget: <PiggyBank size={18} />,
   unknown: <TriangleAlert size={18} />,
 };
 
@@ -279,6 +281,7 @@ const ERROR_ACCENTS: Record<MessageError["kind"], string> = {
   not_found: "border-amber-400/25 text-amber-300",
   server: "border-red-400/25 text-red-300",
   aborted: "border-white/15 text-zinc-300",
+  budget: "border-amber-400/25 text-amber-300",
   unknown: "border-red-400/25 text-red-300",
 };
 
