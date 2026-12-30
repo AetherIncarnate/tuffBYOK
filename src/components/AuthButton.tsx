@@ -45,7 +45,7 @@ export function AuthButton() {
         onClick={() => setMenuOpen((v) => !v)}
         title={email || displayName}
         aria-label="Account menu"
-        className="flex h-9 w-9 items-center justify-center overflow-hidden rounded-full bg-gradient-to-br from-violet-500 to-fuchsia-500 text-[13px] font-semibold text-white shadow-[0_0_0_1px_rgba(255,255,255,0.12)] transition hover:brightness-110"
+        className="flex h-9 w-9 items-center justify-center overflow-hidden rounded-full bg-gradient-to-br from-zinc-300 to-zinc-500 text-[13px] font-semibold text-zinc-900 shadow-[0_0_0_1px_rgba(255,255,255,0.12)] transition hover:brightness-110"
       >
         {avatarUrl ? (
           // eslint-disable-next-line @next/next/no-img-element
@@ -59,7 +59,7 @@ export function AuthButton() {
           <div className="fixed inset-0 z-40" onClick={() => setMenuOpen(false)} />
           <div className="glass-strong absolute right-0 top-[calc(100%+8px)] z-50 w-64 max-w-[calc(100vw-16px)] rounded-[14px] p-3">
             <div className="flex items-center gap-2.5 px-1">
-              <div className="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-full bg-gradient-to-br from-violet-500 to-fuchsia-500 text-xs font-semibold text-white">
+              <div className="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-full bg-gradient-to-br from-zinc-300 to-zinc-500 text-xs font-semibold text-zinc-900">
                 {avatarUrl ? (
                   // eslint-disable-next-line @next/next/no-img-element
                   <img src={avatarUrl} alt="" className="h-full w-full object-cover" />

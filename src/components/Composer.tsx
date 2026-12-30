@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
-import { ArrowUp, Brain, Dices, Globe, ImagePlus, KeyRound, Mic, Square, X } from "lucide-react";
+import { ArrowUp, Brain, Check, Dices, Globe, ImagePlus, KeyRound, Mic, Plus, Square, X } from "lucide-react";
 import { useStore } from "@/store/useStore";
 import { storage } from "@/lib/storage/indexedDb";
 import type { Attachment } from "@/lib/types";
@@ -48,6 +48,7 @@ export function Composer() {
   const [text, setText] = useState("");
   const [listening, setListening] = useState(false);
   const [micSupported, setMicSupported] = useState(false);
+  const [plusOpen, setPlusOpen] = useState(false);
   const recogRef = useRef<any>(null);
 
   useEffect(() => {
@@ -215,7 +216,7 @@ export function Composer() {
         )}
 
         {/* Compact composer: input + integrated toolbar */}
-        <div className="glass-strong rounded-[14px] px-3 pb-2 pt-2.5 transition-colors focus-within:border-violet-400/25">
+        <div className="glass-strong rounded-[14px] px-3 pb-2 pt-2.5 transition-colors focus-within:border-white/20">
           <input
             ref={fileRef}
             type="file"
@@ -255,64 +256,90 @@ export function Composer() {
             className="max-h-[160px] w-full resize-none bg-transparent px-1 text-[15px] leading-6 text-zinc-100 outline-none placeholder:text-zinc-500"
           />
 
-          <div className="mt-1.5 flex items-center gap-1 border-t border-white/[0.06] pt-2">
-            <button
-              onClick={() => fileRef.current?.click()}
-              className="flex h-7 w-7 items-center justify-center rounded-[8px] text-zinc-400 transition hover:bg-white/[0.06] hover:text-zinc-100"
-              title="Attach image (vision models)"
-            >
-              <ImagePlus size={16} />
-            </button>
-
-            <button
-              onClick={() => void surpriseMe()}
-              disabled={isStreaming}
-              className="flex h-7 w-7 shrink-0 items-center justify-center rounded-[8px] text-zinc-400 transition hover:bg-violet-500/[0.12] hover:text-violet-200 disabled:opacity-40"
-              title="Surprise me — random free model + random prompt"
-            >
-              <Dices size={16} />
-            </button>
-
-            {micSupported && (
+          <div className="relative mt-1.5 flex items-center gap-1 border-t border-white/[0.06] pt-2">
+            <div className="relative">
               <button
-                onClick={toggleMic}
-                className={cn(
-                  "flex h-7 w-7 shrink-0 items-center justify-center rounded-[8px] transition",
-                  listening
-                    ? "bg-red-400/[0.15] text-red-300"
-                    : "text-zinc-400 hover:bg-white/[0.06] hover:text-zinc-100",
-                )}
-                title={listening ? "Stop listening" : "Dictate message"}
+                onClick={() => setPlusOpen((v) => !v)}
+                className="relative flex h-7 w-7 items-center justify-center rounded-[8px] text-zinc-400 transition hover:bg-white/[0.06] hover:text-zinc-100"
+                title="Attach, personas, dictation and more"
+                aria-label="More actions"
+                aria-expanded={plusOpen}
               >
-                <Mic size={15} className={listening ? "animate-pulseGlow" : undefined} />
+                <Plus size={16} />
+                {listening && (
+                  <span className="absolute right-1 top-1 h-1.5 w-1.5 rounded-full bg-red-400" />
+                )}
               </button>
-            )}
-
-            <select
-              value={activePersonaId}
-              onChange={(e) => void applyPersona(e.target.value)}
-              className="cursor-pointer rounded-[8px] bg-transparent px-1.5 py-1 text-xs text-zinc-400 outline-none transition hover:bg-white/[0.06] hover:text-zinc-200"
-              title="System prompt / persona"
-            >
-              {personas.map((p) => (
-                <option key={p.id} value={p.id} className="bg-[#141416]">
-                  {p.name}
-                </option>
-              ))}
-            </select>
+              {plusOpen && (
+                <>
+                  <div className="fixed inset-0 z-40" onClick={() => setPlusOpen(false)} />
+                  <div className="glass-strong absolute bottom-full left-0 z-50 mb-2 w-60 rounded-[12px] p-1.5">
+                    <button
+                      onClick={() => {
+                        setPlusOpen(false);
+                        fileRef.current?.click();
+                      }}
+                      className="flex w-full items-center gap-2.5 rounded-[8px] px-2.5 py-2 text-left text-[13px] text-zinc-300 transition hover:bg-white/[0.06] hover:text-zinc-50"
+                    >
+                      <ImagePlus size={15} className="shrink-0 text-zinc-500" /> Attach image
+                    </button>
+                    <button
+                      onClick={() => {
+                        setPlusOpen(false);
+                        void surpriseMe();
+                      }}
+                      disabled={isStreaming}
+                      className="flex w-full items-center gap-2.5 rounded-[8px] px-2.5 py-2 text-left text-[13px] text-zinc-300 transition hover:bg-white/[0.06] hover:text-zinc-50 disabled:opacity-40"
+                    >
+                      <Dices size={15} className="shrink-0 text-zinc-500" /> Surprise me
+                      <span className="ml-auto text-[11px] text-zinc-600">random free model</span>
+                    </button>
+                    {micSupported && (
+                      <button
+                        onClick={() => {
+                          toggleMic();
+                          setPlusOpen(false);
+                        }}
+                        className="flex w-full items-center gap-2.5 rounded-[8px] px-2.5 py-2 text-left text-[13px] text-zinc-300 transition hover:bg-white/[0.06] hover:text-zinc-50"
+                      >
+                        <Mic size={15} className={cn("shrink-0", listening ? "text-red-300" : "text-zinc-500")} />
+                        {listening ? "Stop dictation" : "Dictate message"}
+                      </button>
+                    )}
+                    <div className="my-1 border-t border-white/[0.06]" />
+                    <p className="px-2.5 pb-1 pt-1 font-mono text-[10px] font-medium uppercase tracking-[0.14em] text-zinc-500">
+                      Persona
+                    </p>
+                    {personas.map((p) => (
+                      <button
+                        key={p.id}
+                        onClick={() => {
+                          setPlusOpen(false);
+                          void applyPersona(p.id);
+                        }}
+                        className="flex w-full items-center gap-2.5 rounded-[8px] px-2.5 py-1.5 text-left text-[13px] text-zinc-300 transition hover:bg-white/[0.06] hover:text-zinc-50"
+                      >
+                        <span className="min-w-0 flex-1 truncate">{p.name}</span>
+                        {p.id === activePersonaId && <Check size={13} className="shrink-0 text-zinc-200" />}
+                      </button>
+                    ))}
+                  </div>
+                </>
+              )}
+            </div>
 
             <button
               onClick={() => setThinkingEnabled(!thinkingEnabled)}
               className={cn(
                 "inline-flex items-center gap-1.5 rounded-[8px] px-2 py-1 text-xs transition",
                 thinkingEnabled
-                  ? "bg-violet-500/[0.12] text-violet-200"
+                  ? "bg-white/[0.09] text-zinc-100"
                   : "text-zinc-500 hover:bg-white/[0.06] hover:text-zinc-300",
               )}
               title="Request reasoning / extended thinking where supported"
             >
               <Brain size={13} /> Thinking
-              <span className={cn("h-1 w-1 rounded-full", thinkingEnabled ? "bg-violet-300" : "bg-zinc-600")} />
+              <span className={cn("h-1 w-1 rounded-full", thinkingEnabled ? "bg-zinc-100" : "bg-zinc-600")} />
             </button>
 
             <button
@@ -320,7 +347,7 @@ export function Composer() {
               className={cn(
                 "inline-flex items-center gap-1.5 rounded-[8px] px-2 py-1 text-xs transition",
                 webSearchEnabled
-                  ? "bg-violet-500/[0.12] text-violet-200"
+                  ? "bg-white/[0.09] text-zinc-100"
                   : webSearchSupported
                     ? "text-zinc-500 hover:bg-white/[0.06] hover:text-zinc-300"
                     : "text-zinc-600 hover:bg-white/[0.06] hover:text-zinc-400",
@@ -338,7 +365,7 @@ export function Composer() {
               <span
                 className={cn(
                   "h-1 w-1 rounded-full",
-                  webSearchEnabled ? "bg-violet-300" : "bg-zinc-600",
+                  webSearchEnabled ? "bg-zinc-100" : "bg-zinc-600",
                 )}
               />
             </button>
@@ -346,35 +373,24 @@ export function Composer() {
             <div className="ml-auto flex items-center gap-3 pr-1">
               {contextEstimate.tokens > 0 && (
                 <span
-                  className="hidden items-center gap-1.5 sm:inline-flex"
-                  title={`Estimated context usage: ~${formatTokenCount(contextEstimate.tokens)} tokens in this chat${contextEstimate.limit ? ` of ${formatTokenCount(contextEstimate.limit)}` : ""}`}
+                  className="hidden items-center sm:inline-flex"
+                  title={`Estimated context usage: ~${formatTokenCount(contextEstimate.tokens)} tokens in this chat${contextEstimate.limit ? ` of ${formatTokenCount(contextEstimate.limit)} (${contextPct ?? 0}%)` : ""}`}
                 >
-                  {contextPct !== null && (
-                    <span className="h-1.5 w-16 overflow-hidden rounded-full bg-white/[0.08]">
-                      <span
-                        className={cn(
-                          "block h-full rounded-full transition-all",
-                          contextPct >= 90
-                            ? "bg-red-400"
-                            : contextPct >= 75
-                              ? "bg-amber-400"
-                              : "bg-violet-400",
-                        )}
-                        style={{ width: `${contextPct}%` }}
-                      />
-                    </span>
-                  )}
-                  <span className="whitespace-nowrap text-[11px] text-zinc-500">
-                    ≈{formatTokenCount(contextEstimate.tokens)}
-                    {contextEstimate.limit
-                      ? ` / ${formatTokenCount(contextEstimate.limit)}`
-                      : ""}
+                  <span
+                    className={cn(
+                      "whitespace-nowrap text-[11px] tabular-nums",
+                      contextPct !== null && contextPct >= 90
+                        ? "text-red-300"
+                        : contextPct !== null && contextPct >= 75
+                          ? "text-amber-300"
+                          : "text-zinc-500",
+                    )}
+                  >
+                    {formatTokenCount(contextEstimate.tokens)}
+                    {contextEstimate.limit ? ` / ${formatTokenCount(contextEstimate.limit)}` : ""}
                   </span>
                 </span>
               )}
-              <span className="hidden text-[11px] text-zinc-600 md:block">
-                {text.length > 0 ? `${text.length} chars · ` : ""}Enter ↵ send · Shift+Enter newline
-              </span>
             </div>
 
             {isStreaming ? (
@@ -392,7 +408,7 @@ export function Composer() {
                 className={cn(
                   "flex h-8 w-8 shrink-0 items-center justify-center rounded-[8px] transition",
                   canSend
-                    ? "bg-violet-600 text-white hover:bg-violet-500"
+                    ? "bg-zinc-100 text-zinc-900 hover:bg-white"
                     : "bg-white/[0.05] text-zinc-600",
                 )}
                 title="Send"

@@ -56,7 +56,7 @@ function EmptyState() {
               {activeModelId} · via {providerLabel}.{" "}
               <button
                 onClick={() => setModelPickerOpen(true)}
-                className="text-violet-300 underline-offset-2 hover:underline"
+                className="text-zinc-200 underline-offset-2 hover:underline"
               >
                 Change model
               </button>
@@ -66,10 +66,10 @@ function EmptyState() {
 
         <button
           onClick={() => void surpriseMe()}
-          className="glass-inset group mt-5 inline-flex items-center gap-2 rounded-[10px] px-3 py-2 text-[13px] font-medium text-zinc-200 transition hover:border-violet-400/30 hover:bg-violet-500/[0.08]"
+          className="glass-inset group mt-5 inline-flex items-center gap-2 rounded-[10px] px-3 py-2 text-[13px] font-medium text-zinc-200 transition hover:border-white/20 hover:bg-white/[0.08]"
           title="Pick a random free model and send a random prompt"
         >
-          <Dices size={15} className="text-violet-300 transition group-hover:rotate-180" />
+          <Dices size={15} className="text-zinc-200 transition group-hover:rotate-180" />
           Surprise me
           <span className="text-xs font-normal text-zinc-500">random free model + prompt</span>
         </button>
@@ -81,7 +81,7 @@ function EmptyState() {
               onClick={() => void send(s.prompt)}
               className="glass-inset group flex items-center gap-3 rounded-[10px] px-3.5 py-2.5 text-left transition hover:border-white/[0.12] hover:bg-white/[0.05]"
             >
-              <span className="text-zinc-500 group-hover:text-violet-300">{s.icon}</span>
+              <span className="text-zinc-500 group-hover:text-white">{s.icon}</span>
               <span className="min-w-0 flex-1">
                 <span className="block truncate text-[13px] font-medium text-zinc-200">
                   {s.title}

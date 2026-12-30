@@ -133,7 +133,7 @@ function Toggle({
       onClick={() => onChange(!checked)}
       className={cn(
         "relative h-6 w-11 shrink-0 rounded-full border transition",
-        checked ? "border-violet-300/40 bg-violet-500" : "border-white/15 bg-white/[0.08]",
+        checked ? "border-white/30 bg-white/[0.22]" : "border-white/15 bg-white/[0.08]",
       )}
     >
       {label && <span className="sr-only">{label}</span>}
@@ -261,7 +261,7 @@ function ProviderCards() {
               <div className="min-w-0 flex-1">
                 <div className="flex flex-wrap items-center gap-2">
                   <p className="text-sm font-semibold text-zinc-100">{p.name}</p>
-                  <span className={cn("h-1.5 w-1.5 rounded-full", ready ? "bg-emerald-400" : "bg-amber-400")} />
+                  {!ready && <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-amber-400" title="No API key yet" />}
                   {p.isRouter && (
                     <span className="rounded-md bg-white/[0.07] px-1.5 py-0.5 text-[10px] uppercase tracking-wide text-zinc-400">
                       Router
@@ -328,7 +328,7 @@ function ProviderCards() {
                     href={p.keyHelpUrl}
                     target="_blank"
                     rel="noreferrer"
-                    className="text-xs text-violet-300 underline-offset-2 hover:underline"
+                    className="text-xs text-zinc-200 underline-offset-2 hover:underline"
                   >
                     Get a key
                   </a>
@@ -412,7 +412,7 @@ function CustomEndpoints() {
         </h3>
         <button
           onClick={() => setEditing(empty)}
-          className="inline-flex items-center gap-1.5 rounded-[10px] bg-violet-500 px-3 py-1.5 text-xs font-medium text-white transition hover:bg-violet-400"
+          className="inline-flex items-center gap-1.5 rounded-[10px] bg-zinc-100 px-3 py-1.5 text-xs font-medium text-zinc-900 transition hover:bg-white"
         >
           <Plus size={13} /> Add endpoint
         </button>
@@ -586,7 +586,7 @@ function CustomEndpoints() {
               <button onClick={() => setEditing(null)} className="rounded-[10px] px-3 py-2 text-xs text-zinc-400 hover:bg-white/[0.06]">
                 Cancel
               </button>
-              <button onClick={save} className="rounded-[10px] bg-violet-500 px-4 py-2 text-xs font-medium text-white hover:bg-violet-400">
+              <button onClick={save} className="rounded-[10px] bg-zinc-100 px-4 py-2 text-xs font-medium text-zinc-900 hover:bg-white">
                 Save endpoint
               </button>
             </div>
@@ -624,7 +624,7 @@ function Preferences() {
               onClick={() => setTheme(t)}
               className={cn(
                 "px-3.5 py-1.5 text-xs capitalize transition",
-                theme === t ? "bg-violet-500 text-white" : "bg-white/[0.04] text-zinc-400 hover:text-zinc-100",
+                theme === t ? "bg-zinc-100 text-zinc-900" : "bg-white/[0.04] text-zinc-400 hover:text-zinc-100",
               )}
             >
               {t}
@@ -691,7 +691,7 @@ function Preferences() {
           step={0.1}
           value={temperature}
           onChange={(e) => setTemperature(Number(e.target.value))}
-          className="mt-3 w-full accent-violet-400"
+          className="mt-3 w-full accent-zinc-300"
         />
         <div className="flex justify-between text-[11px] text-zinc-600">
           <span>Precise · 0</span>
@@ -699,7 +699,7 @@ function Preferences() {
         </div>
       </div>
       <p className="flex items-start gap-2 px-1 text-xs leading-5 text-zinc-500">
-        <Brain size={14} className="mt-0.5 shrink-0 text-violet-300" />
+        <Brain size={14} className="mt-0.5 shrink-0 text-zinc-200" />
         Thinking is parsed from <span className="font-mono">&lt;think&gt;</span> tags, Anthropic thinking
         blocks, OpenRouter <span className="font-mono">reasoning</span> deltas, and Gemini thought parts —
         all rendered in the frosted “Thought process” card.
@@ -734,7 +734,7 @@ function PersonasTab() {
           <div className="flex items-center gap-2">
             <p className="text-sm font-semibold text-zinc-100">{p.name}</p>
             {p.id === activePersonaId && (
-              <span className="rounded-md bg-violet-400/15 px-1.5 py-0.5 text-[10px] font-medium text-violet-200">
+              <span className="rounded-md bg-white/[0.09] px-1.5 py-0.5 text-[10px] font-medium text-zinc-100">
                 active
               </span>
             )}
@@ -789,7 +789,7 @@ function PersonasTab() {
             <button onClick={() => setDraft(null)} className="rounded-[10px] px-3 py-2 text-xs text-zinc-400 hover:bg-white/[0.06]">
               Cancel
             </button>
-            <button onClick={save} className="rounded-[10px] bg-violet-500 px-4 py-2 text-xs font-medium text-white hover:bg-violet-400">
+            <button onClick={save} className="rounded-[10px] bg-zinc-100 px-4 py-2 text-xs font-medium text-zinc-900 hover:bg-white">
               Save persona
             </button>
           </div>
@@ -832,7 +832,7 @@ function SyncToggle({
       <span
         className={cn(
           "relative h-6 w-11 shrink-0 rounded-full transition",
-          checked ? "bg-violet-500" : "bg-white/[0.12]",
+          checked ? "bg-white/[0.28]" : "bg-white/[0.12]",
         )}
       >
         <span
@@ -1018,7 +1018,7 @@ function AccountTab() {
             </div>
             <button
               onClick={() => setSignInOpen(true)}
-              className="inline-flex items-center gap-2 rounded-[10px] bg-violet-500 px-3.5 py-2 text-[13px] font-medium text-white transition hover:bg-violet-400"
+              className="inline-flex items-center gap-2 rounded-[10px] bg-zinc-100 px-3.5 py-2 text-[13px] font-medium text-zinc-900 transition hover:bg-white"
             >
               <LogIn size={14} />
               Sign in
@@ -1069,7 +1069,7 @@ function AccountTab() {
       {/* Profile */}
       <div className="glass-strong rounded-[14px] p-4">
         <div className="flex flex-wrap items-start gap-4">
-          <div className="flex h-16 w-16 shrink-0 items-center justify-center overflow-hidden rounded-full bg-gradient-to-br from-violet-500 to-fuchsia-500 text-xl font-semibold text-white">
+          <div className="flex h-16 w-16 shrink-0 items-center justify-center overflow-hidden rounded-full bg-gradient-to-br from-zinc-300 to-zinc-500 text-xl font-semibold text-zinc-900">
             {avatarUrl ? (
               // eslint-disable-next-line @next/next/no-img-element
               <img src={avatarUrl} alt="" className="h-full w-full object-cover" />
@@ -1090,12 +1090,12 @@ function AccountTab() {
                   }}
                   placeholder="Display name"
                   maxLength={60}
-                  className="w-56 max-w-full rounded-[10px] border border-white/[0.1] bg-white/[0.03] px-3 py-2 text-sm text-zinc-100 outline-none transition placeholder:text-zinc-600 focus:border-violet-400/40"
+                  className="w-56 max-w-full rounded-[10px] border border-white/[0.1] bg-white/[0.03] px-3 py-2 text-sm text-zinc-100 outline-none transition placeholder:text-zinc-600 focus:border-white/20"
                 />
                 <button
                   onClick={() => void saveName()}
                   disabled={savingName}
-                  className="inline-flex items-center gap-1.5 rounded-[10px] bg-violet-500 px-3 py-2 text-[13px] font-medium text-white transition hover:bg-violet-400 disabled:opacity-50"
+                  className="inline-flex items-center gap-1.5 rounded-[10px] bg-zinc-100 px-3 py-2 text-[13px] font-medium text-zinc-900 transition hover:bg-white disabled:opacity-50"
                 >
                   {savingName && <Loader2 size={13} className="animate-spin" />}
                   Save
@@ -1504,7 +1504,7 @@ function CloudBackupCard() {
             className={cn(
               "rounded-[10px] px-3.5 py-2 text-xs font-medium transition",
               provider === p
-                ? "bg-violet-500 text-white hover:bg-violet-400"
+                ? "bg-zinc-100 text-zinc-900 hover:bg-white"
                 : "border border-white/12 bg-white/[0.05] text-zinc-200 hover:bg-white/[0.1]",
             )}
           >
@@ -1597,7 +1597,7 @@ function CloudBackupCard() {
         <button
           onClick={() => void doBackup()}
           disabled={busy !== null}
-          className="inline-flex items-center gap-1.5 rounded-[10px] bg-violet-500 px-3.5 py-2 text-xs font-medium text-white transition hover:bg-violet-400 disabled:opacity-40"
+          className="inline-flex items-center gap-1.5 rounded-[10px] bg-zinc-100 px-3.5 py-2 text-xs font-medium text-zinc-900 transition hover:bg-white disabled:opacity-40"
         >
           {busy === "backup" ? (
             <Loader2 size={14} className="animate-spin" />
@@ -1691,6 +1691,27 @@ function DataTab() {
   const applyImportedSettings = useStore((s) => s.applyImportedSettings);
   const refreshThreads = useStore((s) => s.refreshThreads);
   const [confirmWipe, setConfirmWipe] = useState(false);
+  const threads = useStore((s) => s.threads);
+  const [storageLabel, setStorageLabel] = useState("IndexedDB · local");
+  useEffect(() => {
+    let alive = true;
+    navigator.storage
+      ?.estimate?.()
+      .then((est) => {
+        if (!alive || !est) return;
+        const used = est.usage ?? 0;
+        const mb = used / 1048576;
+        setStorageLabel(
+          mb >= 1 ? `${mb.toFixed(1)} MB · IndexedDB` : `${Math.max(1, Math.round(used / 1024))} KB · IndexedDB`,
+        );
+      })
+      .catch(() => {
+        /* estimate unavailable */
+      });
+    return () => {
+      alive = false;
+    };
+  }, []);
   const [notice, setNotice] = useState<string | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
 
@@ -1734,7 +1755,7 @@ function DataTab() {
         <div className="mt-3 flex flex-wrap gap-2">
           <button
             onClick={() => void doExport()}
-            className="inline-flex items-center gap-1.5 rounded-[10px] bg-violet-500 px-3.5 py-2 text-xs font-medium text-white transition hover:bg-violet-400"
+            className="inline-flex items-center gap-1.5 rounded-[10px] bg-zinc-100 px-3.5 py-2 text-xs font-medium text-zinc-900 transition hover:bg-white"
           >
             <Download size={14} /> Export JSON backup
           </button>
@@ -1765,7 +1786,7 @@ function DataTab() {
           />
         </div>
         <p className="mt-3 text-[11px] leading-5 text-zinc-500">
-          Estimated spend (all chats):{" "}
+          {threads.length} {threads.length === 1 ? "chat" : "chats"} · {storageLabel} · Estimated spend (all chats):{" "}
           <span className="text-zinc-300">≈ {formatUsd(totalSpendUsd)}</span> ·{" "}
           {formatTokenCount(totalPromptTokens)} tok in →{" "}
           {formatTokenCount(totalCompletionTokens)} tok out. Based on public list pricing

@@ -21,10 +21,8 @@ import { useStore } from "@/store/useStore";
 import type { Thread } from "@/lib/types";
 import { BrandIcon } from "@/lib/icons/BrandIcon";
 import { detectFamily } from "@/lib/models/detect";
-import { PROVIDERS, getProviderDef } from "@/lib/providers/registry";
-import { hasKeyFor } from "./TopBar";
+import { getProviderDef } from "@/lib/providers/registry";
 import { storage } from "@/lib/storage/indexedDb";
-import { formatTokenCount, formatUsd } from "@/lib/pricing";
 import { cn, timeAgo } from "@/lib/utils/cn";
 
 function groupLabel(ts: number): string {
@@ -105,7 +103,7 @@ function ThreadRow({ thread }: { thread: Thread }) {
               if (e.key === "Enter") saveRename(e.currentTarget.value);
               if (e.key === "Escape") setRenaming(false);
             }}
-            className="w-full rounded-[6px] border border-violet-400/40 bg-black/30 px-1.5 py-0.5 text-[13px] font-medium text-zinc-100 outline-none"
+            className="w-full rounded-[6px] border border-white/20 bg-black/30 px-1.5 py-0.5 text-[13px] font-medium text-zinc-100 outline-none"
           />
         ) : (
           <p className="truncate text-[13px] font-medium text-zinc-200">{thread.title}</p>
@@ -240,109 +238,28 @@ function ShortcutsModal({ onClose }: { onClose: () => void }) {
 }
 
 function SidebarFooter() {
-  const threads = useStore((s) => s.threads);
-  const apiKeys = useStore((s) => s.apiKeys);
-  const secondaryApiKeys = useStore((s) => s.secondaryApiKeys);
-  const customEndpoints = useStore((s) => s.customEndpoints);
   const setSettingsOpen = useStore((s) => s.setSettingsOpen);
   const [showShortcuts, setShowShortcuts] = useState(false);
 
-  const connected = PROVIDERS.filter((p) => hasKeyFor(p.id, { apiKeys, secondaryApiKeys, customEndpoints }));
-  const [storageLabel, setStorageLabel] = useState("IndexedDB · local");
-  const totalSpendUsd = useStore((s) => s.totalSpendUsd);
-  const totalCompletionTokens = useStore((s) => s.totalCompletionTokens);
-  useEffect(() => {
-    let alive = true;
-    navigator.storage
-      ?.estimate?.()
-      .then((est) => {
-        if (!alive || !est) return;
-        const used = est.usage ?? 0;
-        const mb = used / 1048576;
-        setStorageLabel(
-          mb >= 1 ? `${mb.toFixed(1)} MB · IndexedDB` : `${Math.max(1, Math.round(used / 1024))} KB · IndexedDB`,
-        );
-      })
-      .catch(() => {
-        /* estimate unavailable */
-      });
-    return () => {
-      alive = false;
-    };
-  }, []);
-
   return (
     <div className="shrink-0">
-      <div className="glass-inset rounded-[14px] px-3 py-3">
-        <p className="mb-2 font-mono text-[10px] font-medium uppercase tracking-[0.14em] text-zinc-500">
-          Providers
-        </p>
-        {connected.length === 0 ? (
-          <button
-            onClick={() => setSettingsOpen(true, "providers")}
-            className="text-xs leading-5 text-zinc-500 transition hover:text-zinc-300"
-          >
-            No keys connected yet. Add one to start chatting.
-          </button>
-        ) : (
-          <button
-            onClick={() => setSettingsOpen(true, "providers")}
-            title={connected.map((p) => p.name).join(", ")}
-            className="flex w-full items-center gap-2 rounded-[6px] px-1 text-left text-xs text-zinc-400 transition hover:text-zinc-100"
-          >
-            <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-emerald-400" />
-            <span className="min-w-0 flex-1 truncate">
-              {connected.map((p) => p.name).join(", ")}
-            </span>
-            <span className="shrink-0 text-[11px] text-zinc-600">
-              {connected.length} connected
-            </span>
-          </button>
-        )}
-
-        <div className="my-2.5 border-t border-white/[0.06]" />
-
-        <div className="flex flex-col gap-1 text-[11px] text-zinc-500">
-          <div className="flex items-center justify-between">
-            <span>New chat</span>
-            <kbd className="rounded-[4px] border border-white/[0.08] bg-white/[0.04] px-1.5 py-0.5 font-mono text-[10px] text-zinc-400">⌘K</kbd>
-          </div>
-          <div className="flex items-center justify-between">
-            <span>Toggle sidebar</span>
-            <kbd className="rounded-[4px] border border-white/[0.08] bg-white/[0.04] px-1.5 py-0.5 font-mono text-[10px] text-zinc-400">⌘\</kbd>
-          </div>
-          <div className="flex items-center justify-between pt-1">
-            <span>{threads.length} {threads.length === 1 ? "chat" : "chats"}</span>
-            <span className="font-mono text-[10px] text-zinc-600">{storageLabel}</span>
-          </div>
-          {totalSpendUsd > 0 && (
-            <div className="flex items-center justify-between">
-              <span>Estimated spend</span>
-              <span className="font-mono text-[10px] text-zinc-500">
-                ≈ {formatUsd(totalSpendUsd)}
-                {totalCompletionTokens > 0
-                  ? ` · ${formatTokenCount(totalCompletionTokens)} tok`
-                  : ""}
-              </span>
-            </div>
-          )}
-        </div>
+      <div className="flex items-center gap-2">
+        <button
+          onClick={() => setSettingsOpen(true, "providers")}
+          className="glass-inset flex flex-1 items-center gap-2.5 rounded-[10px] px-3 py-2.5 text-sm text-zinc-300 transition hover:bg-white/[0.05]"
+        >
+          <SettingsIcon size={15} className="text-zinc-500" />
+          API Keys &amp; Settings
+        </button>
+        <button
+          onClick={() => setShowShortcuts(true)}
+          className="glass-inset flex h-10 w-10 shrink-0 items-center justify-center rounded-[10px] text-zinc-400 transition hover:bg-white/[0.05] hover:text-zinc-100"
+          title="Keyboard shortcuts"
+          aria-label="Keyboard shortcuts"
+        >
+          <Keyboard size={15} />
+        </button>
       </div>
-
-      <button
-        onClick={() => setShowShortcuts(true)}
-        className="glass-inset mt-2 flex w-full items-center gap-2.5 rounded-[10px] px-3 py-2.5 text-sm text-zinc-300 transition hover:bg-white/[0.05]"
-      >
-        <Keyboard size={15} className="text-zinc-500" />
-        Keyboard shortcuts
-      </button>
-      <button
-        onClick={() => setSettingsOpen(true, "providers")}
-        className="glass-inset mt-2 flex w-full items-center gap-2.5 rounded-[10px] px-3 py-2.5 text-sm text-zinc-300 transition hover:bg-white/[0.05]"
-      >
-        <SettingsIcon size={15} className="text-zinc-500" />
-        API Keys &amp; Settings
-      </button>
       {showShortcuts && <ShortcutsModal onClose={() => setShowShortcuts(false)} />}
     </div>
   );
@@ -396,15 +313,12 @@ export function Sidebar() {
       >
         {/* Wordmark — flat, no decorative tile art */}
         <div className="flex items-center gap-2.5 px-1 pt-1">
-          <div className="flex h-7 w-7 items-center justify-center rounded-[8px] bg-violet-600 text-[13px] font-bold text-white">
+          <div className="flex h-7 w-7 items-center justify-center rounded-[8px] border border-white/[0.12] bg-zinc-100 text-[13px] font-bold text-zinc-900">
             T
           </div>
-          <div className="leading-tight">
-            <p className="text-[14px] font-semibold tracking-tight text-zinc-50">
-              Tuff<span className="font-mono font-medium text-zinc-500">BYOK</span>
-            </p>
-            <p className="text-[11px] text-zinc-500">Bring your own key</p>
-          </div>
+          <p className="text-[14px] font-semibold tracking-tight text-zinc-50">
+            Tuff<span className="font-mono font-medium text-zinc-500">BYOK</span>
+          </p>
           <button
             onClick={() => setSidebarOpen(false)}
             className="ml-auto rounded-[8px] p-1.5 text-zinc-400 hover:bg-white/[0.06] md:hidden"
@@ -417,10 +331,10 @@ export function Sidebar() {
         {/* New chat */}
         <button
           onClick={() => void newThread()}
-          className="flex items-center gap-2 rounded-[10px] bg-violet-600 px-3.5 py-2 text-sm font-medium text-white transition hover:bg-violet-500 active:scale-[0.99]"
+          className="flex items-center gap-2 rounded-[10px] bg-zinc-100 px-3.5 py-2 text-sm font-medium text-zinc-900 transition hover:bg-white active:scale-[0.99]"
         >
           <Plus size={15} /> New Chat
-          <kbd className="ml-auto rounded-[4px] bg-black/25 px-1.5 py-0.5 font-mono text-[10px] text-violet-100">⌘K</kbd>
+          <kbd className="ml-auto rounded-[4px] bg-black/10 px-1.5 py-0.5 font-mono text-[10px] text-zinc-700">⌘K</kbd>
         </button>
 
         {/* Search */}
@@ -459,7 +373,7 @@ export function Sidebar() {
               {!query && (
                 <button
                   onClick={() => void newThread()}
-                  className="text-xs font-medium text-violet-300 hover:text-violet-200"
+                  className="text-xs font-medium text-zinc-200 hover:text-white"
                 >
                   Start a new conversation
                 </button>

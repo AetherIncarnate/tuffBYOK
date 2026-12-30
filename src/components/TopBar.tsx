@@ -59,22 +59,22 @@ function CapIcons({ model }: { model?: ModelInfo }) {
       )}
       {isAudioOutputModel(model.id) && (
         <span title="Audio output model" className="inline-flex items-center">
-          <Music size={12} className="text-violet-300" />
+          <Music size={12} className="text-zinc-200" />
         </span>
       )}
       {isImageModel(model.id) && (
         <span title="Image generation model" className="inline-flex items-center">
-          <ImageIcon size={12} className="text-violet-300" />
+          <ImageIcon size={12} className="text-zinc-200" />
         </span>
       )}
       {isVideoModel(model.id) && (
         <span title="Video generation model" className="inline-flex items-center">
-          <Video size={12} className="text-violet-300" />
+          <Video size={12} className="text-zinc-200" />
         </span>
       )}
       {model.reasoning && (
         <span title="Reasoning / thinking model" className="inline-flex items-center gap-1 text-[11px]">
-          <Brain size={12} className="text-violet-300" />
+          <Brain size={12} className="text-zinc-200" />
         </span>
       )}
       {model.vision && (
@@ -138,7 +138,7 @@ function FilterSelect({
         className={cn(
           "rounded-[8px] border px-2 py-1.5 text-xs outline-none [color-scheme:dark]",
           active
-            ? "border-violet-400/30 bg-violet-500/[0.12] text-zinc-100"
+            ? "border-white/20 bg-white/[0.09] text-zinc-100"
             : "border-white/[0.08] bg-white/[0.03] text-zinc-300",
         )}
       >
@@ -497,7 +497,7 @@ function ModelPicker({ anchorRef }: { anchorRef: { current: HTMLDivElement | nul
         onMouseEnter={() => setHighlight(flatIndex)}
         className={cn(
           "flex w-full items-center gap-3 rounded-[10px] px-2.5 py-2 text-left transition",
-          isActive ? "bg-violet-500/[0.10]" : isHighlighted ? "bg-white/[0.05]" : "hover:bg-white/[0.04]",
+          isActive ? "bg-white/[0.08]" : isHighlighted ? "bg-white/[0.05]" : "hover:bg-white/[0.04]",
         )}
       >
         <BrandIcon
@@ -550,7 +550,7 @@ function ModelPicker({ anchorRef }: { anchorRef: { current: HTMLDivElement | nul
         >
           {copiedId === mod.id ? <Check size={13} className="text-emerald-300" /> : <Copy size={13} />}
         </span>
-        {isActive && <Check size={15} className="shrink-0 text-violet-300" />}
+        {isActive && <Check size={15} className="shrink-0 text-zinc-200" />}
       </button>
     );
   };
@@ -601,7 +601,7 @@ function ModelPicker({ anchorRef }: { anchorRef: { current: HTMLDivElement | nul
                   className={cn(
                     "inline-flex shrink-0 items-center gap-1.5 rounded-[8px] border px-2.5 py-1.5 text-xs transition",
                     isAll
-                      ? "border-violet-400/30 bg-violet-500/[0.12] text-zinc-50"
+                      ? "border-white/20 bg-white/[0.09] text-zinc-50"
                       : "border-white/[0.08] bg-white/[0.03] text-zinc-400 hover:bg-white/[0.06] hover:text-zinc-200",
                   )}
                 >
@@ -620,11 +620,11 @@ function ModelPicker({ anchorRef }: { anchorRef: { current: HTMLDivElement | nul
                       className={cn(
                         "inline-flex shrink-0 items-center gap-1.5 rounded-[8px] border px-2.5 py-1.5 text-xs transition",
                         isActive
-                          ? "border-violet-400/30 bg-violet-500/[0.12] text-zinc-50"
+                          ? "border-white/20 bg-white/[0.09] text-zinc-50"
                           : "border-white/[0.08] bg-white/[0.03] text-zinc-400 hover:bg-white/[0.06] hover:text-zinc-200",
                       )}
                     >
-                      <span className={cn("h-1.5 w-1.5 rounded-full", ready ? "bg-emerald-400" : "bg-amber-400")} />
+                      {!ready && <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-amber-400" />}
                       {name}
                       <span
                         role="button"
@@ -837,7 +837,7 @@ function ModelPicker({ anchorRef }: { anchorRef: { current: HTMLDivElement | nul
               <button
                 onClick={() => manualId.trim() && choose(isAll ? activeProviderId : scope, manualId.trim())}
                 disabled={!manualId.trim()}
-                className="shrink-0 rounded-[8px] bg-violet-600 px-3 py-2 text-xs font-medium text-white transition hover:bg-violet-500 disabled:opacity-40"
+                className="shrink-0 rounded-[8px] bg-zinc-100 px-3 py-2 text-xs font-medium text-zinc-900 transition hover:bg-white disabled:opacity-40"
               >
                 Use
               </button>
@@ -901,7 +901,7 @@ export function TopBar() {
               <span className="truncate text-sm font-medium tracking-tight text-zinc-50">
                 {activeModel?.name ?? activeModelId}
               </span>
-              <span className={cn("h-1.5 w-1.5 shrink-0 rounded-full", keyReady ? "bg-emerald-400" : "bg-amber-400")} title={keyReady ? "Key configured" : "No key configured"} />
+              {!keyReady && <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-amber-400" title="No API key configured" />}
             </span>
             <span className="block truncate text-[11px] text-zinc-500">
               {resolved?.name}
@@ -922,7 +922,7 @@ export function TopBar() {
         >
           <KeyRound size={14} className="text-zinc-400" />
           API Keys
-          <span className={cn("h-1.5 w-1.5 rounded-full", keyReady ? "bg-emerald-400" : "bg-amber-400")} />
+          {!keyReady && <span className="h-1.5 w-1.5 rounded-full bg-amber-400" title="No API key configured" />}
         </button>
         <button
           onClick={() => setSettingsOpen(true, "providers")}
@@ -931,14 +931,16 @@ export function TopBar() {
         >
           <KeyRound size={15} />
         </button>
-        <button
-          onClick={() => void newThread()}
-          className="glass flex h-9 w-9 shrink-0 items-center justify-center rounded-[10px] text-zinc-300 transition hover:text-zinc-50"
-          title="New chat (⌘K)"
-          aria-label="New chat"
-        >
-          <Plus size={16} />
-        </button>
+        {!sidebarOpen && (
+          <button
+            onClick={() => void newThread()}
+            className="glass flex h-9 w-9 shrink-0 items-center justify-center rounded-[10px] text-zinc-300 transition hover:text-zinc-50"
+            title="New chat (⌘K)"
+            aria-label="New chat"
+          >
+            <Plus size={16} />
+          </button>
+        )}
         <AuthButton />
         <button
           onClick={() => setTheme(theme === "dark" ? "light" : "dark")}

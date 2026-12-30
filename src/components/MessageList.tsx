@@ -155,9 +155,9 @@ function ThinkingBlock({ message, isStreaming }: { message: ChatMessage; isStrea
         className="flex w-full items-center gap-2.5 px-4 py-2.5 text-left text-[13px] text-zinc-300 transition hover:bg-white/[0.03]"
       >
         <span className="relative flex">
-          <Brain size={16} className={cn("text-violet-300", activelyThinking && "animate-pulseGlow")} />
+          <Brain size={16} className={cn("text-zinc-200", activelyThinking && "animate-pulseGlow")} />
           {activelyThinking && (
-            <span className="absolute inset-0 animate-ping rounded-full bg-violet-400/30" />
+            <span className="absolute inset-0 animate-ping rounded-full bg-white/25" />
           )}
         </span>
         <span className="font-medium">
@@ -212,7 +212,7 @@ const ERROR_ACCENTS: Record<MessageError["kind"], string> = {
   insufficient_balance: "border-red-400/25 text-red-300",
   model_gone: "border-amber-400/25 text-amber-300",
   context_length: "border-amber-400/25 text-amber-300",
-  content_filter: "border-violet-400/25 text-violet-300",
+  content_filter: "border-white/20 text-zinc-200",
   overloaded: "border-amber-400/25 text-amber-300",
   timeout: "border-amber-400/25 text-amber-300",
   bad_request: "border-amber-400/25 text-amber-300",
@@ -292,7 +292,7 @@ function ErrorCallout({ message }: { message: ChatMessage }) {
             {err.kind === "model_gone" && (
               <button
                 onClick={() => setModelPickerOpen(true)}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-violet-300/25 bg-violet-400/10 px-3 py-1.5 text-xs font-medium text-violet-200 transition hover:bg-violet-400/20"
+                className="inline-flex items-center gap-1.5 rounded-lg border border-white/[0.14] bg-white/[0.07] px-3 py-1.5 text-xs font-medium text-zinc-100 transition hover:bg-white/20"
               >
                 <PackageX size={13} /> Browse models
               </button>
@@ -322,7 +322,7 @@ function ErrorCallout({ message }: { message: ChatMessage }) {
             {err.looksLikeCors && providerId && (
               <button
                 onClick={() => void enableProxyAndRetry()}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-violet-300/25 bg-violet-400/10 px-3 py-1.5 text-xs font-medium text-violet-200 transition hover:bg-violet-400/20"
+                className="inline-flex items-center gap-1.5 rounded-lg border border-white/[0.14] bg-white/[0.07] px-3 py-1.5 text-xs font-medium text-zinc-100 transition hover:bg-white/20"
               >
                 <WifiOff size={13} /> Enable CORS proxy &amp; retry
               </button>
@@ -550,7 +550,7 @@ function MessageBubble({ message, isLast }: { message: ChatMessage; isLast: bool
                     setEditing(false);
                     void editAndBranch(message.id, draft);
                   }}
-                  className="rounded-lg bg-violet-500 px-3 py-1.5 text-xs font-medium text-white hover:bg-violet-400"
+                  className="rounded-lg bg-zinc-100 px-3 py-1.5 text-xs font-medium text-zinc-900 hover:bg-white"
                 >
                   Edit &amp; branch
                 </button>
@@ -760,11 +760,11 @@ export function MessageList() {
             exit={{ opacity: 0, y: 8 }}
             transition={{ duration: 0.16 }}
             onClick={jumpToLatest}
-            className="glass-strong absolute bottom-4 right-4 z-20 inline-flex items-center gap-2 rounded-[10px] px-3 py-2 text-xs font-medium text-zinc-100 transition hover:border-violet-400/30"
+            className="glass-strong absolute bottom-4 right-4 z-20 inline-flex items-center gap-2 rounded-[10px] px-3 py-2 text-xs font-medium text-zinc-100 transition hover:border-white/20"
             title="Jump to latest message"
           >
             {streamingId && (
-              <span className="h-1.5 w-1.5 animate-pulseGlow rounded-full bg-violet-300" />
+              <span className="h-1.5 w-1.5 animate-pulseGlow rounded-full bg-zinc-100" />
             )}
             <ArrowDown size={14} />
             Latest
