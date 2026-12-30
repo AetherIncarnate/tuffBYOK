@@ -128,7 +128,7 @@ export function SignInModal({
                     onClick={() => startOAuth("google")}
                     disabled={oauthBusy !== null}
                     className={cn(
-                      "flex items-center justify-center gap-2.5 rounded-[10px] bg-white px-3 py-2.5 text-sm font-medium text-zinc-800 transition hover:bg-zinc-100 disabled:opacity-60",
+                      "flex items-center justify-center gap-2.5 rounded-[10px] bg-white px-3 py-2.5 text-sm font-medium text-zinc-800 transition hover:bg-white disabled:opacity-60",
                     )}
                   >
                     {oauthBusy === "google" ? (
@@ -165,12 +165,12 @@ export function SignInModal({
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
                     placeholder="you@example.com"
-                    className="w-full rounded-[10px] border border-white/[0.08] bg-white/[0.03] px-3 py-2.5 text-sm text-zinc-100 outline-none transition placeholder:text-zinc-600 focus:border-violet-400/40"
+                    className="w-full rounded-[10px] border border-white/[0.08] bg-white/[0.03] px-3 py-2.5 text-sm text-zinc-100 outline-none transition placeholder:text-zinc-600 focus:border-white/20"
                   />
                   <button
                     type="submit"
                     disabled={sending || !email.trim()}
-                    className="flex items-center justify-center gap-2 rounded-[10px] bg-violet-500 px-3 py-2.5 text-sm font-medium text-white transition hover:bg-violet-400 disabled:opacity-50"
+                    className="flex items-center justify-center gap-2 rounded-[10px] bg-zinc-100 px-3 py-2.5 text-sm font-medium text-zinc-900 transition hover:bg-white disabled:opacity-50"
                   >
                     {sending ? <Loader2 size={16} className="animate-spin" /> : <Mail size={16} />}
                     Email me a sign-in link

@@ -59,12 +59,14 @@ Your keys and chats are **never** stored on Vercel — they live in the visitor'
 
 ## Features
 
-- **Context meter** — the composer shows an estimated token count for the current chat against the model's context window (bar turns amber past 75%, red past 90%).
+- **Context meter** — the composer shows estimated tokens for the current chat against the model's context window (`10k / 524k`; turns amber past 75%, red past 90%, exact counted numbers in the tooltip).
 - **Keyboard shortcuts** — `/` jumps to the composer, ⌘K new chat, ⌘\ toggles the sidebar (full list via the sidebar's Keyboard shortcuts button).
 - **Frosted glass UI** — deep obsidian canvas, ambient mesh gradients, glass sidebar,
   floating header pill, model popover, settings modal, thinking cards and composer.
-  Dark and light themes (top-right toggle).
-- **Provider & model switcher** — real Logo.dev brand logo, provider as secondary text, connection-status dot, live catalog sync,
+  Dark and light themes (top-right toggle). Deliberately monochrome: crisp off-white
+  primary actions on near-black, with color reserved for status (amber/red warnings,
+  green free badges) — no always-on status dots cluttering the bars.
+- **Provider & model switcher** — real Logo.dev brand logo, provider as secondary text, live catalog sync,
   search, and manual model-ID entry. Routed models show their *family* icon
   (e.g. Claude's asterisk for `anthropic/claude-3.7-sonnet` via OpenRouter).
 - **Routers first-class** — OpenRouter live catalog (pricing + context badges);

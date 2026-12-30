@@ -56,7 +56,7 @@ export class ErrorBoundary extends React.Component<
             <div className="mt-4 flex justify-center gap-2">
               <button
                 onClick={() => window.location.reload()}
-                className="rounded-[8px] bg-violet-600 px-4 py-2 text-sm font-medium text-white transition hover:bg-violet-500"
+                className="rounded-[8px] bg-zinc-100 px-4 py-2 text-sm font-medium text-zinc-900 transition hover:bg-white"
               >
                 Reload
               </button>
