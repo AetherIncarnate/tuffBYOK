@@ -6,6 +6,8 @@ import remarkGfm from "remark-gfm";
 import remarkMath from "remark-math";
 import rehypeKatex from "rehype-katex";
 import rehypeHighlight from "rehype-highlight";
+import rehypeRaw from "rehype-raw";
+import rehypeSanitize from "rehype-sanitize";
 import { all as allLanguages } from "lowlight";
 import { motion, AnimatePresence } from "framer-motion";
 import {
@@ -83,7 +85,7 @@ export function MarkdownContent({ content, streaming }: { content: string; strea
     <div className={cn("md-body", streaming && "streaming-caret")}>
       <ReactMarkdown
         remarkPlugins={[remarkGfm, remarkMath]}
-        rehypePlugins={[[rehypeHighlight, { languages: allLanguages, detect: true }], rehypeKatex]}
+        rehypePlugins={[rehypeRaw, rehypeSanitize, rehypeKatex, [rehypeHighlight, { languages: allLanguages, detect: true }]]}
         components={{
           pre: ({ children }: any) => <CodeBlock>{children}</CodeBlock>,
           code: ({ children, ...props }: any) => {
@@ -760,7 +762,7 @@ export function MessageList() {
             exit={{ opacity: 0, y: 8 }}
             transition={{ duration: 0.16 }}
             onClick={jumpToLatest}
-            className="glass-strong absolute bottom-4 right-4 z-20 inline-flex items-center gap-2 rounded-[10px] px-3 py-2 text-xs font-medium text-zinc-100 transition hover:border-white/20"
+            className="glass-strong absolute bottom-6 right-6 z-20 inline-flex items-center gap-1.5 rounded-[10px] px-2.5 py-1.5 text-xs font-medium text-zinc-100 transition hover:border-white/20"
             title="Jump to latest message"
           >
             {streamingId && (

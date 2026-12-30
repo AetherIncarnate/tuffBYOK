@@ -108,7 +108,12 @@ function ThreadRow({ thread }: { thread: Thread }) {
         ) : (
           <p className="truncate text-[13px] font-medium text-zinc-200">{thread.title}</p>
         )}
-        <p className="truncate text-[11px] text-zinc-500">
+        <p
+          className={cn(
+            "truncate text-[11px] text-zinc-500 transition-opacity",
+            active ? "opacity-100" : "opacity-0 group-hover:opacity-100",
+          )}
+        >
           {thread.modelId} · {timeAgo(thread.updatedAt)}
         </p>
       </div>

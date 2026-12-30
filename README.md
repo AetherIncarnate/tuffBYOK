@@ -66,6 +66,7 @@ Your keys and chats are **never** stored on Vercel — they live in the visitor'
   Dark and light themes (top-right toggle). Deliberately monochrome: crisp off-white
   primary actions on near-black, with color reserved for status (amber/red warnings,
   green free badges) — no always-on status dots cluttering the bars.
+- **Rich markdown** — GFM tables/task-lists, KaTeX math, syntax-highlighted code blocks, and inline HTML from the model (e.g. `<kbd>` keycaps) all render; raw HTML passes through a sanitizer that strips scripts, event handlers and `javascript:` URLs.
 - **Provider & model switcher** — real Logo.dev brand logo, provider as secondary text, live catalog sync,
   search, and manual model-ID entry. Routed models show their *family* icon
   (e.g. Claude's asterisk for `anthropic/claude-3.7-sonnet` via OpenRouter).
