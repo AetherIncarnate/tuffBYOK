@@ -28,6 +28,7 @@ export type ErrorKind =
   | "not_found"
   | "server"
   | "aborted"
+  | "budget"
   | "unknown";
 
 export interface MessageError {

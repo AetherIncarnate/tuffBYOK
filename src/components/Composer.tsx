@@ -2,13 +2,14 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
-import { ArrowUp, Brain, Check, Dices, Globe, ImagePlus, KeyRound, Mic, Plus, Square, X } from "lucide-react";
+import { ArrowRightLeft, ArrowUp, Brain, Check, Dices, Globe, ImagePlus, KeyRound, Mic, PiggyBank, Plus, Square, X } from "lucide-react";
 import { useStore } from "@/store/useStore";
 import { storage } from "@/lib/storage/indexedDb";
 import type { Attachment } from "@/lib/types";
 import { uid } from "@/lib/types";
 import { getProviderDef, modelsForProvider } from "@/lib/providers/registry";
-import { estimateTokens, formatTokenCount, remoteContextFor } from "@/lib/pricing";
+import { estimateTokens, formatTokenCount, formatUsd, remoteContextFor } from "@/lib/pricing";
+import { budgetStatus } from "@/lib/budget";
 import { inferCapabilities, supportsWebSearch } from "@/lib/models/detect";
 import { cn } from "@/lib/utils/cn";
 import { hasKeyFor } from "./TopBar";
@@ -43,12 +44,20 @@ export function Composer() {
   const refreshThreads = useStore((s) => s.refreshThreads);
   const surpriseMe = useStore((s) => s.surpriseMe);
   const modelCache = useStore((s) => s.modelCache);
+  const failoverNotice = useStore((s) => s.failoverNotice);
+  const setFailoverNotice = useStore((s) => s.setFailoverNotice);
+  const totalSpendUsd = useStore((s) => s.totalSpendUsd);
+  const budgetWarnUsd = useStore((s) => s.budgetWarnUsd);
+  const budgetHardUsd = useStore((s) => s.budgetHardUsd);
   const messages = useStore((s) => s.messages);
 
   const [text, setText] = useState("");
   const [listening, setListening] = useState(false);
   const [micSupported, setMicSupported] = useState(false);
   const [plusOpen, setPlusOpen] = useState(false);
+  const [budgetDismissedFor, setBudgetDismissedFor] = useState<number | null>(null);
+  const budgetWarnActive =
+    budgetStatus(totalSpendUsd, { warnUsd: budgetWarnUsd, hardUsd: budgetHardUsd }) === "warn";
   const recogRef = useRef<any>(null);
 
   useEffect(() => {
@@ -205,6 +214,42 @@ export function Composer() {
             </motion.div>
           )}
         </AnimatePresence>
+
+        {failoverNotice && (
+          <div className="mb-2 inline-flex max-w-full items-center gap-1.5 rounded-[8px] border border-white/10 bg-white/[0.04] px-2.5 py-1.5 text-xs text-zinc-200">
+            <ArrowRightLeft size={12} className="shrink-0 text-zinc-400" />
+            <span className="min-w-0">{failoverNotice}</span>
+            <button
+              onClick={() => setFailoverNotice(null)}
+              className="shrink-0 rounded p-0.5 text-zinc-500 transition hover:text-zinc-100"
+              aria-label="Dismiss"
+            >
+              <X size={12} />
+            </button>
+          </div>
+        )}
+
+        {budgetWarnActive && budgetDismissedFor !== budgetWarnUsd && (
+          <div className="mb-2 inline-flex max-w-full items-center gap-1.5 rounded-[8px] border border-amber-300/20 bg-amber-400/[0.08] px-2.5 py-1.5 text-xs text-amber-200">
+            <PiggyBank size={13} className="shrink-0" />
+            <span className="min-w-0">
+              ≈ {formatUsd(totalSpendUsd)} spent — past your {formatUsd(budgetWarnUsd)} soft budget.
+            </span>
+            <button
+              onClick={() => setSettingsOpen(true, "data")}
+              className="shrink-0 underline underline-offset-2 transition hover:text-amber-100"
+            >
+              Manage
+            </button>
+            <button
+              onClick={() => setBudgetDismissedFor(budgetWarnUsd)}
+              className="shrink-0 rounded p-0.5 text-amber-300/70 transition hover:text-amber-100"
+              aria-label="Dismiss budget warning"
+            >
+              <X size={12} />
+            </button>
+          </div>
+        )}
 
         {!keyReady && needsKey && (
           <button
