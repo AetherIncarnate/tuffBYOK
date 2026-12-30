@@ -216,7 +216,7 @@ export function Composer() {
         )}
 
         {/* Compact composer: input + integrated toolbar */}
-        <div className="glass-strong rounded-[14px] px-3 pb-2 pt-2.5 transition-colors focus-within:border-white/20">
+        <div className="glass-strong rounded-[14px] px-2.5 pb-2 pt-2 transition-colors focus-within:border-white/20">
           <input
             ref={fileRef}
             type="file"
@@ -253,10 +253,10 @@ export function Composer() {
             rows={1}
             id="composer-input"
             placeholder="Message…"
-            className="max-h-[160px] w-full resize-none bg-transparent px-1 text-[15px] leading-6 text-zinc-100 outline-none placeholder:text-zinc-500"
+            className="max-h-[160px] min-h-[40px] w-full resize-none bg-transparent px-1.5 pb-1 pt-1 text-[15px] leading-6 text-zinc-100 outline-none placeholder:text-zinc-500"
           />
 
-          <div className="relative mt-1.5 flex items-center gap-1 border-t border-white/[0.06] pt-2">
+          <div className="relative mt-1 flex items-center gap-1 border-t border-white/[0.06] pt-1">
             <div className="relative">
               <button
                 onClick={() => setPlusOpen((v) => !v)}
@@ -396,7 +396,7 @@ export function Composer() {
             {isStreaming ? (
               <button
                 onClick={stop}
-                className="flex h-7 w-7 shrink-0 items-center justify-center rounded-[8px] bg-red-400/[0.12] text-red-200 transition hover:bg-red-400/[0.2]"
+                className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-red-400/[0.12] text-red-200 transition hover:bg-red-400/[0.2]"
                 title="Stop generating"
               >
                 <Square size={13} fill="currentColor" />
@@ -406,7 +406,7 @@ export function Composer() {
                 onClick={submit}
                 disabled={!canSend}
                 className={cn(
-                  "flex h-7 w-7 shrink-0 items-center justify-center rounded-[8px] transition",
+                  "flex h-7 w-7 shrink-0 items-center justify-center rounded-md transition",
                   canSend
                     ? "bg-zinc-100 text-zinc-900 hover:bg-white"
                     : "bg-white/[0.05] text-zinc-600",

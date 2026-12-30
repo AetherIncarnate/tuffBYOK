@@ -7,6 +7,7 @@ import { Sidebar } from "@/components/Sidebar";
 import { TopBar } from "@/components/TopBar";
 import { Composer } from "@/components/Composer";
 import { MessageList } from "@/components/MessageList";
+import { ArtifactPanel } from "@/components/ArtifactPanel";
 import { SettingsModal } from "@/components/SettingsModal";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
 import { BrandIcon } from "@/lib/icons/BrandIcon";
@@ -180,6 +181,7 @@ export default function Home() {
           )}
           <Composer />
         </main>
+        <ArtifactPanel />
       </div>
       <SettingsModal />
       </ErrorBoundary>

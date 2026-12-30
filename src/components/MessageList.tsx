@@ -18,6 +18,8 @@ import {
   Copy,
   Download,
   KeyRound,
+  PanelRightOpen,
+  Play,
   PackageX,
   Pencil,
   RefreshCw,
@@ -38,10 +40,27 @@ import { useStore } from "@/store/useStore";
 import { BrandIcon } from "@/lib/icons/BrandIcon";
 import { detectFamily } from "@/lib/models/detect";
 import { cn, formatMs } from "@/lib/utils/cn";
+import { RunnerFrame, RunnerOutput, useCodeRunner } from "./CodeRunner";
+import {
+  artifactKindFor,
+  artifactTitle,
+  isArtifactWorthy,
+  isRunnableLang,
+} from "@/lib/artifacts";
 import { formatTokenCount, formatUsd } from "@/lib/pricing";
 import { getProviderDef, resolveProvider } from "@/lib/providers/registry";
 
 // ─── Markdown ────────────────────────────────────────────────────────────────
+function extractNodeText(node: ReactNode): string {
+  if (node == null || typeof node === "boolean") return "";
+  if (typeof node === "string" || typeof node === "number") return String(node);
+  if (Array.isArray(node)) return node.map(extractNodeText).join("");
+  if (typeof node === "object" && "props" in (node as any)) {
+    return extractNodeText((node as any).props?.children);
+  }
+  return "";
+}
+
 function CodeBlock({ children }: { children?: ReactNode }) {
   const ref = useRef<HTMLDivElement>(null);
   const [copied, setCopied] = useState(false);
@@ -51,6 +70,14 @@ function CodeBlock({ children }: { children?: ReactNode }) {
       ? ((child as any).props.className ?? "")
       : "";
   const lang = /language-([\w-]+)/.exec(cls)?.[1];
+  const codeText = extractNodeText(children);
+  const runner = useCodeRunner();
+  const setArtifact = useStore((s) => s.setArtifact);
+  const runnable = isRunnableLang(lang);
+  const artifactKind = artifactKindFor(lang);
+  const artifactOk = isArtifactWorthy(lang, codeText);
+  const codeBtnCls =
+    "inline-flex items-center gap-1 rounded-lg border border-white/10 bg-white/[0.06] px-2 py-1 text-[11px] text-zinc-300 opacity-0 backdrop-blur transition hover:bg-white/[0.12] group-hover/code:opacity-100 disabled:cursor-wait [@media(hover:none)]:opacity-100";
   const copy = async () => {
     const text = ref.current?.querySelector("code")?.textContent ?? "";
     try {
@@ -62,20 +89,50 @@ function CodeBlock({ children }: { children?: ReactNode }) {
     }
   };
   return (
-    <div ref={ref} className="group/code relative my-4 overflow-hidden rounded-[10px] border border-white/[0.08] bg-[#0D1117]">
-      <button
-        onClick={copy}
-        className="absolute right-2 top-2 z-10 inline-flex items-center gap-1 rounded-lg border border-white/10 bg-white/[0.06] px-2 py-1 text-[11px] text-zinc-300 opacity-0 backdrop-blur transition hover:bg-white/[0.12] group-hover/code:opacity-100"
-      >
-        {copied ? <Check size={12} className="text-emerald-300" /> : <Copy size={12} />}
-        {copied ? "Copied" : "Copy"}
-      </button>
+    <div ref={ref} className="group/code relative my-4 overflow-hidden rounded-[10px] border border-white/[0.08] bg-[#111113]">
+      <div className="absolute right-2 top-2 z-10 flex items-center gap-1.5">
+        {runnable && (
+          <button
+            onClick={() => runner.run(codeText)}
+            disabled={runner.running}
+            className={cn(codeBtnCls, runner.running && "opacity-100")}
+            title="Run this JavaScript in a sandbox"
+          >
+            <Play size={12} /> Run
+          </button>
+        )}
+        {artifactOk && artifactKind && (
+          <button
+            onClick={() =>
+              setArtifact({
+                title: artifactTitle(codeText, artifactKind),
+                kind: artifactKind,
+                language: lang ?? "",
+                code: codeText,
+              })
+            }
+            className={codeBtnCls}
+            title="Open as artifact"
+          >
+            <PanelRightOpen size={12} /> Artifact
+          </button>
+        )}
+        <button onClick={copy} className={codeBtnCls}>
+          {copied ? <Check size={12} className="text-emerald-300" /> : <Copy size={12} />}
+          {copied ? "Copied" : "Copy"}
+        </button>
+      </div>
       {lang && (
         <span className="absolute left-3 top-2.5 font-mono text-[10px] uppercase tracking-wider text-zinc-500">
           {lang}
         </span>
       )}
-      <pre className="overflow-x-auto p-4 pt-8 font-mono text-[13px] leading-6 text-zinc-200 [&>code]:bg-transparent">{children}</pre>
+      <div className="relative">
+        <pre className="overflow-x-auto px-4 pb-3.5 pt-8 font-mono text-[13px] leading-6 text-zinc-200 [&>code]:bg-transparent">{children}</pre>
+        <div className="code-fade" aria-hidden="true" />
+      </div>
+      <RunnerOutput lines={runner.lines} running={runner.running} onClear={runner.clear} />
+      <RunnerFrame srcDoc={runner.srcDoc} />
     </div>
   );
 }
@@ -757,12 +814,12 @@ export function MessageList() {
       <AnimatePresence>
         {showJump && (
           <motion.button
-            initial={{ opacity: 0, y: 8 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: 8 }}
+            initial={{ opacity: 0, y: 8, x: "-50%" }}
+            animate={{ opacity: 1, y: 0, x: "-50%" }}
+            exit={{ opacity: 0, y: 8, x: "-50%" }}
             transition={{ duration: 0.16 }}
             onClick={jumpToLatest}
-            className="glass-strong absolute bottom-6 right-6 z-20 inline-flex items-center gap-1.5 rounded-[10px] px-2.5 py-1.5 text-xs font-medium text-zinc-100 transition hover:border-white/20"
+            className="absolute bottom-6 left-1/2 z-20 inline-flex items-center gap-1.5 rounded-full border border-white/10 bg-zinc-900/90 px-3 py-1.5 text-xs font-medium text-zinc-200 shadow-lg backdrop-blur transition hover:border-white/20"
             title="Jump to latest message"
           >
             {streamingId && (
