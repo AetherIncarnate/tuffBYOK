@@ -1,7 +1,7 @@
 "use client";
 
 import { create } from "zustand";
-import { persist } from "zustand/middleware";
+import { persist, createJSONStorage } from "zustand/middleware";
 import type {
   Attachment,
   ChatMessage,
@@ -15,6 +15,15 @@ import type {
 import { uid } from "@/lib/types";
 import type { MessageError } from "@/lib/types";
 import { storage } from "@/lib/storage/indexedDb";
+import {
+  vaultUnlock as vaultDecrypt,
+  vaultSetup as vaultEncryptSetup,
+  vaultLockKey,
+  vaultIsLocked,
+  vaultHasPlaintext,
+  createVaultStorage,
+} from "@/lib/vault";
+import { cleanAutoTitle } from "@/lib/title";
 import {
   adapterFor,
   allProviderIds,
@@ -63,6 +72,7 @@ export interface Settings {
   temperature: number;
   thinkingEnabled: boolean;
   webSearchEnabled: boolean;
+  autoTitleEnabled: boolean;
   hideUnconfiguredProviders: boolean;
   hideLocalProviders: boolean;
   hiddenProviderIds: string[];
@@ -124,6 +134,7 @@ const initialSettings: Settings = {
   temperature: 0.7,
   thinkingEnabled: true,
   webSearchEnabled: false,
+  autoTitleEnabled: true,
   hideUnconfiguredProviders: false,
   hideLocalProviders: false,
   hiddenProviderIds: [],
@@ -232,6 +243,7 @@ function sanitizePersistedSettings(raw: unknown): Settings {
     temperature: typeof r.temperature === "number" ? r.temperature : 0.7,
     thinkingEnabled: r.thinkingEnabled !== false,
     webSearchEnabled: r.webSearchEnabled === true,
+    autoTitleEnabled: r.autoTitleEnabled !== false,
     hideUnconfiguredProviders: r.hideUnconfiguredProviders === true,
     hideLocalProviders: r.hideLocalProviders === true,
     hiddenProviderIds: Array.isArray(r.hiddenProviderIds)
@@ -295,6 +307,11 @@ interface Runtime {
   searchThreadIds: string[] | null;
   artifact: ArtifactData | null;
   failoverNotice: string | null;
+  // Encrypted-vault lifecycle (never persisted): seeded from vault.ts
+  // rehydration state via onRehydrateStorage.
+  vaultLocked: boolean;
+  vaultNeedsSetup: boolean;
+  vaultSetupDismissed: boolean;
 }
 
 interface Actions {
@@ -342,6 +359,11 @@ interface Actions {
   recordModelSuccess(providerId: string, modelId: string): void;
   setCollapseThinking(v: boolean): void;
   setAudioReplies(v: boolean): void;
+  setAutoTitleEnabled(v: boolean): void;
+  setupVault(passphrase: string): Promise<void>;
+  unlockVault(passphrase: string): Promise<boolean>;
+  lockVault(): void;
+  setVaultSetupDismissed(v: boolean): void;
   setAudioVoice(v: string): void;
   setCloudSettings(
     patch: Partial<Pick<Settings, "cloudProvider" | "googleDriveClientId" | "microsoftClientId" | "cloudLastBackupAt">>,
@@ -377,6 +399,9 @@ export const useStore = create<Store>()(
       searchThreadIds: null,
       artifact: null,
       failoverNotice: null,
+      vaultLocked: false,
+      vaultNeedsSetup: false,
+      vaultSetupDismissed: false,
 
       async boot() {
         ensureRemotePricing(); // lazy models.dev pricing index; never blocks boot
@@ -464,7 +489,7 @@ export const useStore = create<Store>()(
         const thread = await storage.getThread(id);
         if (!thread) return;
         const clean = title.trim();
-        await storage.putThread({ ...thread, title: clean || "Untitled chat" });
+        await storage.putThread({ ...thread, title: clean || "Untitled chat", titleAuto: false });
         await get().refreshThreads();
       },
 
@@ -519,6 +544,7 @@ export const useStore = create<Store>()(
         if (isFirst) {
           syncedThread.title =
             content.trim().slice(0, 60) || attachments?.[0]?.name || "New chat";
+          syncedThread.titleAuto = true;
         }
         syncedThread.updatedAt = Date.now();
         await storage.putThread(syncedThread);
@@ -649,6 +675,7 @@ export const useStore = create<Store>()(
           ...source,
           id: uid(),
           title: `${source.title} (branch)`,
+          titleAuto: false,
           createdAt: Date.now(),
           updatedAt: Date.now(),
           branchedFrom: undefined,
@@ -825,6 +852,53 @@ export const useStore = create<Store>()(
       setAudioReplies(v) {
         set({ audioReplies: v });
       },
+      setAutoTitleEnabled(v) {
+        set({ autoTitleEnabled: v });
+      },
+      async setupVault(passphrase) {
+        const s = get();
+        await vaultEncryptSetup(
+          {
+            apiKeys: s.apiKeys,
+            secondaryApiKeys: s.secondaryApiKeys,
+            customEndpoints: s.customEndpoints,
+          },
+          passphrase,
+        );
+        set({ vaultNeedsSetup: false, vaultLocked: false, vaultSetupDismissed: false });
+        // Force a persist cycle so ciphertext replaces the plaintext blob.
+        set({ theme: get().theme });
+      },
+      async unlockVault(passphrase) {
+        try {
+          const secrets = await vaultDecrypt(passphrase);
+          const s = get();
+          set({
+            apiKeys: { ...secrets.apiKeys, ...s.apiKeys },
+            secondaryApiKeys: { ...secrets.secondaryApiKeys, ...s.secondaryApiKeys },
+            customEndpoints: (secrets.customEndpoints?.length
+              ? secrets.customEndpoints
+              : s.customEndpoints) as typeof s.customEndpoints,
+            vaultLocked: false,
+            vaultNeedsSetup: false,
+          });
+          return true;
+        } catch {
+          return false;
+        }
+      },
+      lockVault() {
+        vaultLockKey();
+        set({
+          vaultLocked: vaultIsLocked(),
+          apiKeys: {},
+          secondaryApiKeys: {},
+          customEndpoints: [],
+        });
+      },
+      setVaultSetupDismissed(v) {
+        set({ vaultSetupDismissed: v });
+      },
       setAudioVoice(v) {
         set({ audioVoice: v });
       },
@@ -898,6 +972,7 @@ export const useStore = create<Store>()(
           temperature: r.temperature ?? 0.7,
           thinkingEnabled: r.thinkingEnabled ?? true,
           webSearchEnabled: r.webSearchEnabled ?? false,
+          autoTitleEnabled: r.autoTitleEnabled ?? get().autoTitleEnabled,
           hideUnconfiguredProviders: r.hideUnconfiguredProviders ?? false,
           hideLocalProviders: r.hideLocalProviders ?? false,
           hiddenProviderIds: r.hiddenProviderIds ?? [],
@@ -960,6 +1035,19 @@ export const useStore = create<Store>()(
     {
       name: "tuffbyok-settings",
       version: 2,
+      storage: createJSONStorage(() => createVaultStorage()),
+      onRehydrateStorage: () => () => {
+        // vault.ts getItem may have flagged a locked blob or legacy
+        // plaintext secrets — seed the ephemeral gate flags.
+        try {
+          useStore.setState({
+            vaultLocked: vaultIsLocked(),
+            vaultNeedsSetup: vaultHasPlaintext(),
+          });
+        } catch {
+          /* store not ready yet */
+        }
+      },
       migrate: (persisted) => sanitizePersistedSettings(persisted),
       partialize: (state): Settings => ({
         apiKeys: state.apiKeys,
@@ -976,6 +1064,7 @@ export const useStore = create<Store>()(
         temperature: state.temperature,
         thinkingEnabled: state.thinkingEnabled,
         webSearchEnabled: state.webSearchEnabled,
+        autoTitleEnabled: state.autoTitleEnabled,
         hideUnconfiguredProviders: state.hideUnconfiguredProviders,
         hideLocalProviders: state.hideLocalProviders,
         hiddenProviderIds: state.hiddenProviderIds,
@@ -1255,6 +1344,68 @@ async function streamInto(threadId: string, assistantId: string) {
     }
     useStore.setState({ streamingMessageId: null });
     void useStore.getState().refreshThreads();
+    void maybeAutoTitle(threadId, assistantId);
+  }
+}
+
+// One-shot topic title after the first successful reply in a thread whose
+// title is still machine-derived (titleAuto). Silent on every failure path:
+// the question-derived title simply stays.
+async function maybeAutoTitle(threadId: string, assistantId: string): Promise<void> {
+  try {
+    const state = useStore.getState();
+    if (!state.autoTitleEnabled || state.vaultLocked) return;
+    const thread = await storage.getThread(threadId);
+    if (!thread?.titleAuto) return;
+    const msgs = await storage.listMessages(threadId);
+    const userMsg = msgs.find((m) => m.role === "user");
+    const reply = msgs.find((m) => m.id === assistantId);
+    if (!userMsg || !reply || reply.error || !reply.content?.trim()) return;
+    // Claim the one-shot before the request so retries/races can't refire.
+    await storage.putThread({ ...thread, titleAuto: false });
+    const provider = resolveProvider(reply.providerId || thread.providerId, useStore.getState());
+    const modelId = reply.modelId || thread.modelId;
+    if (!provider || !modelId) return;
+    const adapter = adapterFor(provider);
+    const ac = new AbortController();
+    const timer = setTimeout(() => ac.abort(), 20_000);
+    let text = "";
+    try {
+      for await (const chunk of adapter.streamChat({
+        provider,
+        modelId,
+        messages: [
+          {
+            role: "system",
+            content:
+              "You write short chat titles. Reply with ONLY the title: 3 to 6 words describing the topic, no quotes, no trailing punctuation, no explanation.",
+          },
+          {
+            role: "user",
+            content: `Question:\n${userMsg.content.slice(0, 1200)}\n\nReply begins:\n${reply.content.slice(0, 1800)}`,
+          },
+        ],
+        temperature: 0,
+        thinkingEnabled: false,
+        signal: ac.signal,
+      })) {
+        if (chunk.content) {
+          text += chunk.content;
+          if (text.length > 400) break;
+        }
+      }
+    } finally {
+      clearTimeout(timer);
+    }
+    const title = cleanAutoTitle(text);
+    if (!title) return;
+    const fresh = await storage.getThread(threadId);
+    // If the title changed since we claimed it, the user renamed meanwhile.
+    if (!fresh || fresh.title !== thread.title) return;
+    await storage.putThread({ ...fresh, title, titleAuto: false });
+    await useStore.getState().refreshThreads();
+  } catch {
+    /* silent fallback: keep the question-derived title */
   }
 }
 

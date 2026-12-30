@@ -122,7 +122,7 @@ Your keys and chats are **never** stored on Vercel — they live in the visitor'
 | Data | Store | Why |
 | --- | --- | --- |
 | Threads, messages, attachments, thinking traces | **IndexedDB** (Dexie) | No 5 MB localStorage ceiling; structured queries, sidebar search |
-| API keys, custom endpoints, active model, personas, theme, proxy toggles | **localStorage** (zustand/persist) | Small, synchronous, survives reloads |
+| API keys, custom endpoints, active model, personas, theme, proxy toggles | **localStorage** (zustand/persist) | Small, synchronous, survives reloads; keys optionally AES-GCM-encrypted (passphrase vault) |
 
 **Settings → Data & Backup** exports *everything* (IndexedDB chats + settings) as one
 JSON file, imports it back, or wipes all local data.
@@ -188,7 +188,13 @@ Behavior: the first device to sign in uploads its current data (if the account h
 
 ## Client-side key security
 
-- Keys live in `localStorage` on this device (`tuffbyok-settings`). They are never
+- Keys live in `localStorage` on this device (`tuffbyok-settings`). Optionally —
+  and recommended — they can be **encrypted at rest**: set a passphrase (first-run
+  prompt, or Settings → Account → Key vault) and only an AES-GCM ciphertext blob
+  (PBKDF2-SHA256, 600k iterations) is stored; the keys exist in memory only after
+  you unlock once per session. A forgotten passphrase means re-entering keys —
+  there is intentionally no recovery. Until you set one, keys remain plaintext as
+  before. They are never
   sent to any TuffBYOK server: requests go from your browser directly to the
   provider/router you selected, with the key in an **Authorization-style header**
   (`Authorization: Bearer …`, `x-api-key`, or `x-goog-api-key` for Gemini) — never
@@ -208,6 +214,13 @@ Behavior: the first device to sign in uploads its current data (if the account h
   you as a notice above the composer.
 - **Budget caps** live in Settings → Data & Backup: an optional soft warning and
   a hard stop that refuses new requests once estimated lifetime spend reaches it.
+- **Topic titles** (Settings → Preferences, on by default): after the first reply
+  in a new chat, TuffBYOK asks the same model for a 3–6 word title naming the
+  topic instead of echoing your question. Manual renames always win, and any
+  failure silently keeps the question-derived title. Encryption is only against
+  copied/shared storage and locked devices — nothing stored in a web page can
+  defend against a hostile script running in that same page, or your own
+  unlocked browser.
 - Treat exported backup files as secrets (they contain keys); the encrypted
   export format (AES-GCM + passphrase) is there for exactly this reason.
 - Use scoped/limited keys where your provider supports them.

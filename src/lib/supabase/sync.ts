@@ -190,6 +190,9 @@ async function pullRemote(payload: BackupFile) {
 /** One pull-or-push decision pass for the given user. Returns success. */
 export async function syncNow(userId: string): Promise<boolean> {
   const prefs = loadSyncPrefs();
+  // While the vault is locked the in-memory key fields are empty by design;
+  // never let a sync pass read them as "keys deleted" or push empties.
+  if (useStore.getState().vaultLocked) return false;
   setStatus({ userId, state: "syncing", error: null });
   try {
     const record = loadRecord(userId);

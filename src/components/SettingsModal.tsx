@@ -16,6 +16,7 @@ import {
   Eye,
   EyeOff,
   KeyRound,
+  Lock,
   Loader2,
   LogIn,
   LogOut,
@@ -695,6 +696,8 @@ function Preferences() {
   const setThinkingEnabled = useStore((s) => s.setThinkingEnabled);
   const collapse = useStore((s) => s.collapseThinkingWhenDone);
   const setCollapse = useStore((s) => s.setCollapseThinking);
+  const autoTitle = useStore((s) => s.autoTitleEnabled);
+  const setAutoTitle = useStore((s) => s.setAutoTitleEnabled);
   const audioReplies = useStore((s) => s.audioReplies);
   const setAudioReplies = useStore((s) => s.setAudioReplies);
   const audioVoice = useStore((s) => s.audioVoice);
@@ -720,6 +723,11 @@ function Preferences() {
           ))}
         </div>
       ),
+    },
+    {
+      title: "Topic titles",
+      desc: "Name new chats by their topic (e.g. Feasibility of migrating storage) instead of echoing your first message. Renaming a chat manually always wins. Costs one extra tiny request per new chat.",
+      control: <Toggle checked={autoTitle} onChange={setAutoTitle} label="Topic titles" />,
     },
     {
       title: "Request thinking / reasoning",
@@ -939,6 +947,80 @@ function providerLabel(p: string): string {
   if (p === "google") return "Google";
   if (p === "email") return "Email";
   return p.charAt(0).toUpperCase() + p.slice(1);
+}
+
+function VaultCard() {
+  const vaultLocked = useStore((s) => s.vaultLocked);
+  const vaultNeedsSetup = useStore((s) => s.vaultNeedsSetup);
+  const lockVault = useStore((s) => s.lockVault);
+  const setupVault = useStore((s) => s.setupVault);
+  const [pw, setPw] = useState("");
+  const [msg, setMsg] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  return (
+    <div className="glass-strong rounded-[14px] p-4">
+      <h4 className="flex items-center gap-2 text-sm font-semibold text-zinc-50">
+        <KeyRound size={15} className="text-zinc-500" />
+        Key vault
+      </h4>
+      <p className="mt-1 text-[13px] leading-snug text-zinc-400">
+        {vaultLocked
+          ? "Locked — your keys are ciphertext-only in this browser's storage. Unlock from the prompt to use them; nothing is sent anywhere while locked."
+          : vaultNeedsSetup
+            ? "Your API keys are still stored in plain text in this browser. Set a passphrase to encrypt them at rest (AES-GCM); you'll unlock once per session."
+            : "Your API keys and custom endpoints are encrypted at rest with a passphrase-derived key (AES-GCM). They decrypt only in memory, only after you unlock."}
+      </p>
+      {vaultNeedsSetup && !vaultLocked && (
+        <div className="mt-3 flex flex-wrap items-center gap-2">
+          <input
+            type="password"
+            value={pw}
+            onChange={(e) => setPw(e.target.value)}
+            placeholder="Passphrase (8+ characters)"
+            autoComplete="new-password"
+            className="min-w-[180px] flex-1 rounded-[9px] border border-white/12 bg-black/30 px-2.5 py-2 text-[13px] text-zinc-100 outline-none placeholder:text-zinc-600 focus:border-white/25"
+          />
+          <button
+            disabled={busy}
+            onClick={async () => {
+              if (pw.length < 8) {
+                setMsg("Use at least 8 characters.");
+                return;
+              }
+              setBusy(true);
+              setMsg(null);
+              try {
+                await setupVault(pw);
+                setPw("");
+                setMsg("Vault encrypted.");
+              } catch {
+                setMsg("WebCrypto unavailable in this browser.");
+              }
+              setBusy(false);
+            }}
+            className="inline-flex items-center gap-2 rounded-[10px] border border-white/[0.08] bg-white/[0.03] px-3 py-2 text-[13px] text-zinc-200 transition hover:border-white/[0.14] hover:text-zinc-50 disabled:opacity-50"
+          >
+            <Lock size={14} className="text-zinc-500" />
+            Encrypt keys
+          </button>
+        </div>
+      )}
+      {!vaultLocked && !vaultNeedsSetup && (
+        <button
+          onClick={() => lockVault()}
+          className="mt-3 inline-flex items-center gap-2 rounded-[10px] border border-white/[0.08] bg-white/[0.03] px-3 py-2 text-[13px] text-zinc-200 transition hover:border-white/[0.14] hover:text-zinc-50"
+        >
+          <Lock size={14} className="text-zinc-500" />
+          Lock vault now
+        </button>
+      )}
+      {msg && <p className="mt-2 text-[12px] text-zinc-500">{msg}</p>}
+      <p className="mt-2 text-[11px] leading-snug text-zinc-600">
+        There is no recovery for a forgotten passphrase — keys would need to be re-entered. Chat
+        history is not encrypted and works either way.
+      </p>
+    </div>
+  );
 }
 
 function AccountTab() {
@@ -1358,6 +1440,8 @@ function AccountTab() {
           </p>
         )}
       </div>
+
+      <VaultCard />
 
       {/* Session */}
       <div className="glass-strong rounded-[14px] p-4">
