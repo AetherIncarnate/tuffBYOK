@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import remarkMath from "remark-math";
@@ -15,6 +15,9 @@ import {
   Brain,
   Check,
   ChevronDown,
+  Globe,
+  Terminal,
+  Wrench,
   Copy,
   Download,
   KeyRound,
@@ -48,6 +51,8 @@ import {
   isArtifactWorthy,
   isRunnableLang,
 } from "@/lib/artifacts";
+import { extractTextToolCalls, prettyToolArgs } from "@/lib/toolcalls";
+import type { ToolCallRecord } from "@/lib/types";
 import { formatTokenCount, formatUsd } from "@/lib/pricing";
 import { getProviderDef, resolveProvider } from "@/lib/providers/registry";
 
@@ -534,6 +539,81 @@ function SmallAction({
   );
 }
 
+function ToolCallChip({ tc }: { tc: ToolCallRecord }) {
+  const [open, setOpen] = useState(false);
+  const lower = tc.name.toLowerCase();
+  const Icon = /code|python|bash|shell|exec|terminal|computer/.test(lower)
+    ? Terminal
+    : /search|browse|web|fetch|http/.test(lower)
+      ? Globe
+      : Wrench;
+  const pretty = prettyToolArgs(tc.args);
+  const preview = pretty
+    ? pretty.split("\n").join(" ").trim()
+    : tc.result
+      ? tc.result.split("\n").join(" ").trim().slice(0, 90)
+      : "";
+  const hasDetails = !!pretty || !!tc.result;
+  return (
+    <div className="rounded-[10px] border border-white/[0.08] bg-white/[0.03]">
+      <button
+        onClick={() => setOpen((v) => !v)}
+        className="flex w-full items-center gap-2 px-2.5 py-1.5 text-left"
+        aria-expanded={open}
+      >
+        <Icon size={13} className="shrink-0 text-zinc-400" />
+        <span className="shrink-0 font-mono text-[12px] font-medium text-zinc-200">
+          {tc.name}
+        </span>
+        {tc.kind === "server" && (
+          <span className="shrink-0 rounded-md bg-white/[0.07] px-1.5 py-0.5 text-[10px] uppercase tracking-wide text-zinc-400">
+            built-in
+          </span>
+        )}
+        {preview && (
+          <span className="min-w-0 flex-1 truncate font-mono text-[11px] text-zinc-500">
+            {preview}
+          </span>
+        )}
+        {hasDetails && (
+          <ChevronDown
+            size={13}
+            className={cn(
+              "shrink-0 text-zinc-500 transition-transform",
+              !preview && "ml-auto",
+              open && "rotate-180",
+            )}
+          />
+        )}
+      </button>
+      {open && hasDetails && (
+        <div className="border-t border-white/[0.06] px-2.5 py-2">
+          {pretty && (
+            <>
+              <p className="mb-1 font-mono text-[10px] font-medium uppercase tracking-[0.14em] text-zinc-500">
+                Arguments
+              </p>
+              <pre className="overflow-x-auto whitespace-pre-wrap break-words font-mono text-[11.5px] leading-relaxed text-zinc-300">
+                {pretty}
+              </pre>
+            </>
+          )}
+          {tc.result && (
+            <>
+              <p className="mb-1 mt-2 font-mono text-[10px] font-medium uppercase tracking-[0.14em] text-zinc-500">
+                Result
+              </p>
+              <pre className="overflow-x-auto whitespace-pre-wrap break-words font-mono text-[11.5px] leading-relaxed text-zinc-300">
+                {tc.result.slice(0, 3000)}
+              </pre>
+            </>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
 function MessageBubble({ message, isLast }: { message: ChatMessage; isLast: boolean }) {
   const streamingId = useStore((s) => s.streamingMessageId);
   const regenerate = useStore((s) => s.regenerate);
@@ -543,6 +623,8 @@ function MessageBubble({ message, isLast }: { message: ChatMessage; isLast: bool
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(message.content);
   const isStreaming = streamingId === message.id;
+  const extracted = useMemo(() => extractTextToolCalls(message.content), [message.content]);
+  const visibleToolCalls = [...(message.toolCalls ?? []), ...extracted.calls];
 
   const isUser = message.role === "user";
   const family = message.modelId ? detectFamily(message.modelId) : "generic";
@@ -675,10 +757,21 @@ function MessageBubble({ message, isLast }: { message: ChatMessage; isLast: bool
 
         <ThinkingBlock message={message} isStreaming={isStreaming} />
 
+        {!message.error && visibleToolCalls.length > 0 && (
+          <div className="mb-2.5 flex flex-col gap-1.5">
+            {visibleToolCalls.map((tc, i) => (
+              <ToolCallChip key={tc.id ?? `${tc.name}-${i}`} tc={tc} />
+            ))}
+          </div>
+        )}
+
         {message.error ? (
           <ErrorCallout message={message} />
         ) : message.content ? (
-          <MarkdownContent content={message.content} streaming={isStreaming} />
+          <MarkdownContent
+            content={extracted.calls.length ? extracted.text : message.content}
+            streaming={isStreaming}
+          />
         ) : isStreaming ? (
           <div className="flex items-center gap-2 py-2 text-sm text-zinc-500">
             <RefreshCw size={14} className="animate-spin" /> Waiting for response…

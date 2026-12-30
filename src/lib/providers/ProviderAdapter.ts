@@ -1,4 +1,4 @@
-import type { MediaPart, ModelInfo, ResolvedProvider } from "../types";
+import type { MediaPart, ModelInfo, ResolvedProvider, ToolCallRecord } from "../types";
 
 /**
  * ProviderAdapter — the single seam between the UI/store and model APIs.
@@ -19,6 +19,9 @@ export interface StreamChunk {
   usage?: { prompt?: number; completion?: number };
   /** generated media (images/video/audio) returned by the model */
   media?: MediaPart[];
+  /** tool/function calls emitted by the model (completed calls; may repeat
+   *  the same id later with a result attached) */
+  toolCalls?: ToolCallRecord[];
   /** base64 audio chunk for streamed audio replies (accumulated by the engine) */
   audioData?: string;
 }

@@ -33,6 +33,7 @@ import {
 } from "@/lib/providers/keys";
 import type { WireMessage } from "@/lib/providers/ProviderAdapter";
 import type { ArtifactData } from "@/lib/artifacts";
+import { mergeToolCalls } from "@/lib/toolcalls";
 import { detectFamily, isFreeModel } from "@/lib/models/detect";
 import {
   errorStatKey,
@@ -1064,6 +1065,7 @@ async function streamInto(threadId: string, assistantId: string) {
 
   abortController = new AbortController();
   const mediaParts: NonNullable<ChatMessage["media"]> = [];
+  let toolCallsAcc: NonNullable<ChatMessage["toolCalls"]> = [];
   let audioB64 = "";
   const startedAt = Date.now();
   let thinkingStartedAt: number | undefined;
@@ -1111,6 +1113,10 @@ async function streamInto(threadId: string, assistantId: string) {
         current.media = [...mediaParts];
       }
       if (chunk.audioData) audioB64 += chunk.audioData;
+      if (chunk.toolCalls?.length) {
+        toolCallsAcc = mergeToolCalls(toolCallsAcc, chunk.toolCalls);
+        current.toolCalls = toolCallsAcc;
+      }
       patch({
         content: current.content,
         reasoning: current.reasoning,
@@ -1118,6 +1124,7 @@ async function streamInto(threadId: string, assistantId: string) {
         thinkingMs: current.thinkingMs,
         tokens: current.tokens,
         media: current.media ? [...current.media] : undefined,
+        toolCalls: current.toolCalls,
       });
       const now = Date.now();
       if (now - lastFlush > 120) {
@@ -1179,7 +1186,7 @@ async function streamInto(threadId: string, assistantId: string) {
       current.thinkingMs = Date.now() - thinkingStartedAt;
     }
     current.latencyMs = Date.now() - startedAt;
-    patch({ latencyMs: current.latencyMs });
+    patch({ latencyMs: current.latencyMs, toolCalls: current.toolCalls });
     if (!wasAborted && !current.error) {
       useStore.getState().recordModelSuccess(provider.id, s.activeModelId);
     }
