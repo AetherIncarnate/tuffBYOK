@@ -67,6 +67,7 @@ Your keys and chats are **never** stored on Vercel — they live in the visitor'
   primary actions on near-black, with color reserved for status (amber/red warnings,
   green free badges) — no always-on status dots cluttering the bars.
 - **Rich markdown** — GFM tables/task-lists, KaTeX math, syntax-highlighted code blocks, and inline HTML from the model (e.g. `<kbd>` keycaps) all render; raw HTML passes through a sanitizer that strips scripts, event handlers and `javascript:` URLs.
+- **Run code & artifacts** — JavaScript code blocks get a **Run** button (executes in a sandboxed iframe with captured console output; an 8s timeout stops runaways) and substantial HTML/JS/JSX blocks get an **Artifact** button opening a side panel (right column on desktop, full-screen on mobile) with a live preview — HTML renders directly, React/TSX is transpiled with Babel + React from CDN inside the sandbox — plus code view, copy and download. Sandbox iframes are opaque-origin: ran code can't touch this app's storage or keys.
 - **Provider & model switcher** — real Logo.dev brand logo, provider as secondary text, live catalog sync,
   search, and manual model-ID entry. Routed models show their *family* icon
   (e.g. Claude's asterisk for `anthropic/claude-3.7-sonnet` via OpenRouter).

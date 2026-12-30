@@ -31,6 +31,7 @@ import {
   swappedProviderKeys,
 } from "@/lib/providers/keys";
 import type { WireMessage } from "@/lib/providers/ProviderAdapter";
+import type { ArtifactData } from "@/lib/artifacts";
 import { detectFamily, isFreeModel } from "@/lib/models/detect";
 import {
   errorStatKey,
@@ -282,6 +283,7 @@ interface Runtime {
   settingsTab: string;
   modelPickerOpen: boolean;
   searchThreadIds: string[] | null;
+  artifact: ArtifactData | null;
 }
 
 interface Actions {
@@ -306,6 +308,7 @@ interface Actions {
   setSidebarOpen(v: boolean): void;
   setSettingsOpen(v: boolean, tab?: string): void;
   setModelPickerOpen(v: boolean): void;
+  setArtifact(a: ArtifactData | null): void;
   // settings
   setApiKey(providerId: string, key: string): void;
   setActiveModel(providerId: string, modelId: string): void;
@@ -357,6 +360,7 @@ export const useStore = create<Store>()(
       settingsTab: "providers",
       modelPickerOpen: false,
       searchThreadIds: null,
+      artifact: null,
 
       async boot() {
         ensureRemotePricing(); // lazy models.dev pricing index; never blocks boot
@@ -681,6 +685,9 @@ export const useStore = create<Store>()(
       },
       setModelPickerOpen(v) {
         set({ modelPickerOpen: v });
+      },
+      setArtifact(artifact) {
+        set({ artifact });
       },
 
       setApiKey(providerId, key) {

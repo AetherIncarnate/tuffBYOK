@@ -887,7 +887,8 @@ export function TopBar() {
         {/* Model switcher: model name is the primary element; provider is secondary */}
         <button
           onClick={() => setModelPickerOpen(!modelPickerOpen)}
-          className="glass flex max-w-[min(70vw,420px)] items-center gap-2.5 rounded-[10px] py-1.5 pl-2.5 pr-2 text-left transition hover:border-white/[0.12]"
+          title={`${activeModel?.name ?? activeModelId}${resolved?.name ? ` · ${resolved.name}` : ""}${resolved?.isRouter ? " (router)" : ""}${activeModel?.contextLength ? ` · ${formatContext(activeModel.contextLength)}` : ""}`}
+          className="glass flex h-9 max-w-[min(70vw,420px)] items-center gap-2.5 rounded-[10px] pl-2.5 pr-2 text-left transition hover:border-white/[0.12]"
         >
           <BrandIcon
             family={family}
@@ -902,11 +903,6 @@ export function TopBar() {
                 {activeModel?.name ?? activeModelId}
               </span>
               {!keyReady && <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-amber-400" title="No API key configured" />}
-            </span>
-            <span className="block truncate text-[11px] text-zinc-500">
-              {resolved?.name}
-              {resolved?.isRouter ? " · router" : ""}
-              {activeModel?.contextLength ? ` · ${formatContext(activeModel.contextLength)}` : ""}
             </span>
           </span>
           <ChevronDown size={15} className={cn("shrink-0 text-zinc-500 transition-transform", modelPickerOpen && "rotate-180")} />

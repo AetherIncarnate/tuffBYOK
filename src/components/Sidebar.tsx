@@ -23,7 +23,7 @@ import { BrandIcon } from "@/lib/icons/BrandIcon";
 import { detectFamily } from "@/lib/models/detect";
 import { getProviderDef } from "@/lib/providers/registry";
 import { storage } from "@/lib/storage/indexedDb";
-import { cn, timeAgo } from "@/lib/utils/cn";
+import { cn } from "@/lib/utils/cn";
 
 function groupLabel(ts: number): string {
   const now = new Date();
@@ -108,14 +108,6 @@ function ThreadRow({ thread }: { thread: Thread }) {
         ) : (
           <p className="truncate text-[13px] font-medium text-zinc-200">{thread.title}</p>
         )}
-        <p
-          className={cn(
-            "truncate text-[11px] text-zinc-500 transition-opacity",
-            active ? "opacity-100" : "opacity-0 group-hover:opacity-100",
-          )}
-        >
-          {thread.modelId} · {timeAgo(thread.updatedAt)}
-        </p>
       </div>
       <div className="flex shrink-0 items-center gap-0.5 opacity-70 transition md:opacity-0 md:group-hover:opacity-100">
         <button
